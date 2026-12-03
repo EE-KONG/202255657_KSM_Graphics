@@ -29,7 +29,7 @@
   "yaw": 0
  },
  "player": {
-  "model": "mini-characters/character-female-b.glb",
+  "model": "mini-characters/character-female-a.glb",
   "pos": [
    0,
    0,
@@ -40,12 +40,12 @@
  "dog": {
   "model": "cube-pets/animal-dog.glb",
   "pos": [
-   10,
+   0,
    0,
    -6
   ],
   "home": [
-   10,
+   0,
    0,
    -6
   ],
@@ -2049,6 +2049,24 @@
     17.8
    ],
    "rotY": -90
-  }
+  },
+  {
+    "model": "mini-characters/character-female-b.glb",
+    "pos": [
+    6,
+    0,
+    0
+  ],
+  "rotY": 0
+ },
+ {
+    "model": "mini-characters/character-female-c.glb",
+    "pos": [
+    12,
+    0,
+    0
+  ],
+  "rotY": 0
+ }
  ]
 }

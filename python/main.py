@@ -32,6 +32,8 @@ from scene import Instance, Scene, SphereModel
 from sound import Sound
 
 W, H = 1280, 720
+NPC_NAMES = {"character-female-b": "김영희", "character-female-c": "최소화"}
+NPC_INTERACTION_DISTANCE = 5.0
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag
 
 
@@ -97,6 +99,12 @@ class Game:
         for inst in self.everything:
             self.renderer.upload(inst.model)
         self.pickable = scene.props + [self.dog.inst]
+        self.npc_animators = [
+            inst.animator for inst in scene.props
+            if inst.name in NPC_NAMES and inst.animator is not None
+        ]
+        for animator in self.npc_animators:
+            animator.play("idle")
 
         self.cam = FollowCamera(yaw=math.radians(d.get("camera", {}).get("yaw", 0)))
         self.cam.target = self.player.pos + (0, 1.4, 0)
@@ -128,10 +136,18 @@ class Game:
             self.selected = None
             self.sound.play("move")
         else:
+            npc_name = NPC_NAMES.get(best.name) if best is not None else None
+            if npc_name is not None:
+                distance = np.linalg.norm(best.pos - self.player.pos)
+                if distance > NPC_INTERACTION_DISTANCE:
+                    self.selected = None
+                    return
             self.selected = best
             self.sound.play("select")
-        if self.selected is not None:
-            print("selected", self.selected.name)
+            if npc_name is not None:
+                print(f"전 {npc_name}인데요?")
+            elif best is not None:
+                print("selected", best.name)
 
     def throw(self):
         self.player.throw(self.ball, self.cam.forward_xz())
@@ -161,6 +177,8 @@ class Game:
             self.stuck = self.stuck + dt if moved < 0.3 * Player.WALK * dt else 0.0
             if self.stuck > 0.6:
                 self.walk_target = None
+        for animator in self.npc_animators:
+            animator.update(dt)
         self.dog.update(dt, self.player.pos)
         self.ball.update(dt, self.scene.colliders)
         self.cam.follow(self.player.pos, dt)

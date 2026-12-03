@@ -45,7 +45,7 @@ def smoothstep(x):
 
 class Player:
     WALK, SPRINT = 2.2, 5.0          # m/s
-    TURN = 10.0                      # rad/s
+    TURN = 90.0                      # rad/s
     RADIUS = 0.35                    # m, for collision
     THROW_SPEED = (5.5, 3.5)         # m/s forward, up
 
@@ -111,7 +111,6 @@ class Player:
         if self.emote <= 0:
             self.anim.play("idle" if speed == 0 else "sprint" if sprint else "walk")
         self.anim.update(dt)
-
 
 class Dog:
     NOTICE_RADIUS = 6.0      # starts paying attention inside this distance
