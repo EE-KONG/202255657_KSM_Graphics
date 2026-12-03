@@ -7,7 +7,7 @@ Controls
   Left drag      turn the camera                    Wheel   zoom
   B              show colliders                     F12     screenshot
   M              mute sound
-  Esc            quit
+  Esc            close dialogue / quit
 """
 import json
 import math
@@ -22,8 +22,9 @@ import numpy as np
 import pygame
 from OpenGL.GL import GL_RGB, GL_UNSIGNED_BYTE, glReadPixels
 
-from actors import Dog, Player
+from actors import Dog, Player, heading_of
 from camera import FollowCamera
+from dialogue import DialoguePanel, conversation_view
 from minimap import RANGE, Minimap
 from minimap import SIZE as MAP_SIZE
 from physics import Ball, mouse_ray, ray_aabb, ray_ground
@@ -84,8 +85,9 @@ class Game:
         self.dog = Dog(scene.make(d["dog"]), d["dog"].get("home", d["dog"]["pos"]),
                        d["dog"].get("wanderRadius", 4.0), scene.colliders)
         self.ball = Ball(Instance(SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))))
+        self.conversation = None
         # observers: the player waves back when greeted, the dog chases a thrown ball
-        self.dog.on_greet.append(lambda dg: self.player.wave(toward=dg.pos.copy()))
+        self.dog.on_greet.append(self.on_dog_greet)
         self.player.on_throw.append(lambda pl: self.dog.ball_thrown(self.ball, pl.pos))
         # sound effects are observers too: they react to the same events
         self.sound = snd = Sound()
@@ -113,10 +115,33 @@ class Game:
         self.stuck = 0.0
         self.show_boxes = False
         self.minimap = Minimap(W, H)
+        self.dialogue_panel = DialoguePanel(W, H)
+
+    def on_dog_greet(self, dog):
+        if self.conversation is None:
+            self.player.wave(toward=dog.pos.copy())
+
+    def start_conversation(self, npc, name):
+        direction = npc.pos - self.player.pos
+        if np.hypot(direction[0], direction[2]) > 1e-6:
+            self.player.inst.heading = heading_of(direction)
+        npc.heading = self.player.inst.heading + math.pi
+        self.player.look_at = None
+        self.player.emote = 0.0
+        self.walk_target = None
+        self.dialogue_panel.show(name)
+        self.conversation = npc
+
+    def close_conversation(self):
+        self.conversation = None
+        self.selected = None
 
     # -- input -------------------------------------------------------------
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
+        if self.conversation is not None:
+            self.close_conversation()
+            return
         if self.minimap.contains(mx, my):             # a click on the minimap: walk there
             self.walk_target = self.minimap.to_world(mx, my)
             self.stuck = 0.0
@@ -145,7 +170,7 @@ class Game:
             self.selected = best
             self.sound.play("select")
             if npc_name is not None:
-                print(f"전 {npc_name}인데요?")
+                self.start_conversation(best, npc_name)
             elif best is not None:
                 print("selected", best.name)
 
@@ -153,6 +178,8 @@ class Game:
         self.player.throw(self.ball, self.cam.forward_xz())
 
     def move_input(self, keys):
+        if self.conversation is not None:
+            return np.zeros(3)
         fwd = self.cam.forward_xz()
         right = np.array([-fwd[2], 0, fwd[0]])
         move = (fwd * (keys[pygame.K_w] - keys[pygame.K_s])
@@ -187,14 +214,22 @@ class Game:
         self.sound.listener(self.player.pos + (0, 1.4, 0), np.array([-f[2], 0.0, f[0]]))
 
     def draw(self):
-        view, proj = self.cam.view(), self.cam.proj(W / H)
-        self.renderer.render(self.everything, view, proj, self.cam.eye, self.player.pos, self.selected)
+        proj = self.cam.proj(W / H)
+        if self.conversation is None:
+            view, eye = self.cam.view(), self.cam.eye
+            selected = self.selected
+        else:
+            view, eye = conversation_view(self.player.inst, self.conversation)
+            selected = None
+        self.renderer.render(self.everything, view, proj, eye, self.player.pos, selected)
         if self.show_boxes:
             self.renderer.draw_boxes(collider_boxes(self.scene.colliders), view, proj, (1.0, 0.25, 0.2))
         if self.walk_target is not None:
             p = self.walk_target
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
-        self.minimap.draw(self)                       # HUD, drawn last on top
+        self.minimap.draw(self)
+        if self.conversation is not None:
+            self.dialogue_panel.draw()
 
 
 class Demo:
@@ -281,14 +316,19 @@ def main():
         sim_t += dt
         game.sound.time = sim_t
         for e in pygame.event.get():
-            if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
+            if e.type == pygame.QUIT:
                 running = False
+            elif e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE:
+                if game.conversation is None:
+                    running = False
+                else:
+                    game.close_conversation()
             elif e.type == pygame.KEYDOWN:
                 if e.key == pygame.K_b:
                     game.show_boxes = not game.show_boxes
-                elif e.key == pygame.K_f:
+                elif e.key == pygame.K_f and game.conversation is None:
                     game.throw()
-                elif e.key == pygame.K_e:
+                elif e.key == pygame.K_e and game.conversation is None:
                     game.player.wave()
                 elif e.key == pygame.K_m:
                     game.sound.toggle_mute()
@@ -298,13 +338,13 @@ def main():
                 press, dragged = e.pos, 0
             elif e.type == pygame.MOUSEMOTION and e.buttons[0]:
                 dragged += abs(e.rel[0]) + abs(e.rel[1])
-                if dragged >= CLICK_PIXELS:
+                if dragged >= CLICK_PIXELS and game.conversation is None:
                     cam.rotate(*e.rel)
             elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
                 if press is not None and dragged < CLICK_PIXELS:
                     game.click(*e.pos)
                 press = None
-            elif e.type == pygame.MOUSEWHEEL:
+            elif e.type == pygame.MOUSEWHEEL and game.conversation is None:
                 cam.zoom(e.y)
 
         keys = pygame.key.get_pressed()
