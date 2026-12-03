@@ -33,7 +33,16 @@ from scene import Instance, Scene, SphereModel
 from sound import Sound
 
 W, H = 1280, 720
-NPC_NAMES = {"character-female-b": "김영희", "character-female-c": "최소화"}
+NPC_DIALOGUES = {
+    "character-female-b": {
+        "name": "김영희",
+        "message": "안녕! 나는 김영희야. 같이 마을을 둘러볼래?",
+    },
+    "character-female-c": {
+        "name": "최소화",
+        "message": "반가워! 나는 최소화야. 오늘 날씨 참 좋지?",
+    },
+}
 NPC_INTERACTION_DISTANCE = 5.0
 CLICK_PIXELS = 5        # a press that moves less than this is a click, not a camera drag
 
@@ -103,7 +112,7 @@ class Game:
         self.pickable = scene.props + [self.dog.inst]
         self.npc_animators = [
             inst.animator for inst in scene.props
-            if inst.name in NPC_NAMES and inst.animator is not None
+            if inst.name in NPC_DIALOGUES and inst.animator is not None
         ]
         for animator in self.npc_animators:
             animator.play("idle")
@@ -121,7 +130,8 @@ class Game:
         if self.conversation is None:
             self.player.wave(toward=dog.pos.copy())
 
-    def start_conversation(self, npc, name):
+    def start_conversation(self, npc):
+        dialogue = NPC_DIALOGUES[npc.name]
         direction = npc.pos - self.player.pos
         if np.hypot(direction[0], direction[2]) > 1e-6:
             self.player.inst.heading = heading_of(direction)
@@ -129,7 +139,7 @@ class Game:
         self.player.look_at = None
         self.player.emote = 0.0
         self.walk_target = None
-        self.dialogue_panel.show(name)
+        self.dialogue_panel.show(dialogue["name"], dialogue["message"])
         self.conversation = npc
 
     def close_conversation(self):
@@ -161,16 +171,16 @@ class Game:
             self.selected = None
             self.sound.play("move")
         else:
-            npc_name = NPC_NAMES.get(best.name) if best is not None else None
-            if npc_name is not None:
+            is_npc = best is not None and best.name in NPC_DIALOGUES
+            if is_npc:
                 distance = np.linalg.norm(best.pos - self.player.pos)
                 if distance > NPC_INTERACTION_DISTANCE:
                     self.selected = None
                     return
             self.selected = best
             self.sound.play("select")
-            if npc_name is not None:
-                self.start_conversation(best, npc_name)
+            if is_npc:
+                self.start_conversation(best)
             elif best is not None:
                 print("selected", best.name)
 

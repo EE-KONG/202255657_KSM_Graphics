@@ -64,12 +64,12 @@ class DialoguePanel:
         self.line_font = pygame.font.Font(font, 31)
         self.hint_font = pygame.font.Font(font, 18)
 
-    def show(self, name):
+    def show(self, name, message):
         surface = pygame.Surface((self.width - 2 * self.MARGIN, self.HEIGHT))
         surface.fill((22, 31, 43))
         pygame.draw.rect(surface, (70, 92, 111), surface.get_rect(), 2)
         surface.blit(self.name_font.render(name, True, (143, 219, 213)), (24, 15))
-        surface.blit(self.line_font.render(f"전 {name}인데요?", True, (245, 248, 250)), (24, 49))
+        surface.blit(self.line_font.render(message, True, (245, 248, 250)), (24, 49))
         hint = self.hint_font.render("클릭 / Esc로 닫기", True, (200, 208, 217))
         surface.blit(hint, (surface.get_width() - hint.get_width() - 24, 103))
 
