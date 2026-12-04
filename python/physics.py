@@ -59,7 +59,7 @@ def push_out(pos, radius, colliders):
 
 
 class Ball:
-    LIFETIME = 7.5          # seconds of active gameplay after being thrown
+    LIFETIME = 3.0          # seconds of active gameplay after being thrown
     RADIUS = 0.18            # m
     GRAVITY = 9.8            # m/s^2
     BOUNCE = 0.55            # restitution on the ground
