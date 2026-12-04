@@ -13,9 +13,11 @@ class StatusPanel(DialoguePanel):
         self._status_key = None
 
     def show_status(self, hp, max_hp, ammo, max_ammo, recharge_remaining,
-                    skill_levels=(0, 0), dashing=False, dog_attacking=False, encounter_text=""):
+                    skill_levels=(0, 0), dashing=False, dog_attacking=False, encounter_text="",
+                    cooldowns=(0., 0.)):
         seconds = max(0, math.ceil(recharge_remaining - 1e-9))
-        key = (hp, max_hp, ammo, max_ammo, seconds, skill_levels, dashing, dog_attacking, encounter_text)
+        cooldown_seconds = tuple(max(0, math.ceil(value - 1e-9)) for value in cooldowns)
+        key = (hp, max_hp, ammo, max_ammo, seconds, skill_levels, dashing, dog_attacking, encounter_text, cooldown_seconds)
         if key == self._status_key:
             return
         self.buttons = []
@@ -33,7 +35,8 @@ class StatusPanel(DialoguePanel):
         hint = "충전 완료" if ammo >= max_ammo else f"최대 충전까지 {seconds}초"
         surface.blit(self.hint_font.render(hint, True, (200, 208, 217)), (40, 139))
         for index, (name, active) in enumerate((("[Q] 돌진", dashing), ("[E] 몸통박치기", dog_attacking))):
-            text = f"{name} Lv.{skill_levels[index]}" + (" · 사용 중" if active else "")
+            status = f"{cooldown_seconds[index]}초" if cooldown_seconds[index] else "사용 중" if active else "준비"
+            text = f"{name} Lv.{skill_levels[index]} · {status}"
             surface.blit(self.hint_font.render(text, True, (143, 219, 213)), (40, 173 + index * 27))
         surface.blit(self.hint_font.render(encounter_text, True, (255, 210, 122)), (40, 237))
         if hp <= 0:

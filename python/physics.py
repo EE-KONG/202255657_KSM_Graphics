@@ -59,6 +59,7 @@ def push_out(pos, radius, colliders):
 
 
 class Ball:
+    DAMAGE = 20
     LIFETIME = 3.0          # seconds of active gameplay after being thrown
     RADIUS = 0.18            # m
     GRAVITY = 9.8            # m/s^2
@@ -106,12 +107,16 @@ class Ball:
         self.vel[:] = 0
         self.inst.pos[:] = (p[0], self.RADIUS, p[2])
 
-    def update(self, dt, colliders):
+    def update(self, dt, colliders, targets=(), on_damage=None):
         self.age += dt
         if self.expired or self.held:
             return
         # semi-implicit Euler: update velocity first, then position
         self.vel[1] -= self.GRAVITY * dt
+        start = self.pos.copy()
+        end = start + self.vel * dt
+        if self._hit_enemy(start, end, colliders, targets, on_damage):
+            return
         self.inst.pos += self.vel * dt
         p = self.inst.pos
         if p[1] < self.RADIUS:                         # ground
@@ -143,6 +148,86 @@ class Ball:
                             f(self, "wall", -vn)
                     self.vel[0] -= (1 + self.WALL_BOUNCE) * vn * n2[0]
                     self.vel[2] -= (1 + self.WALL_BOUNCE) * vn * n2[1]
+
+    def _hit_enemy(self, start, end, colliders, targets, on_damage):
+        """Sweep the ball's volume; the first live target takes a single hit."""
+        delta = end - start
+        distance = float(np.linalg.norm(delta))
+        if distance < 1e-9:
+            return False
+        axis = delta / distance
+        target, nearest = None, distance
+        for enemy, lo, hi in targets:
+            if enemy.hp <= 0:
+                continue
+            lo, hi = lo - self.RADIUS, hi + self.RADIUS
+            t = 0.0 if np.all(start >= lo) and np.all(start <= hi) else ray_aabb(start, axis, lo, hi)
+            if t is not None and t <= nearest:
+                target, nearest = enemy, t
+        if target is None:
+            return False
+        # A wall or tree before the target blocks the shot, even at high speed.
+        wall, wall_t = None, nearest
+        for collider in colliders:
+            if collider[0] == "box":
+                lo = np.array([collider[1][0], 0., collider[1][1]]) - self.RADIUS
+                hi = np.array([collider[2][0], collider[3], collider[2][1]]) + self.RADIUS
+                t = 0.0 if np.all(start >= lo) and np.all(start <= hi) else ray_aabb(start, axis, lo, hi)
+                normal = None
+                if t is not None:
+                    point = start + axis * t
+                    gaps = np.concatenate((np.abs(point - lo), np.abs(point - hi)))
+                    face = int(np.argmin(gaps))
+                    normal = np.zeros(3)
+                    normal[face % 3] = -1. if face < 3 else 1.
+            else:
+                t, normal = ray_cylinder(start, axis, collider[1], collider[2] + self.RADIUS,
+                                         -self.RADIUS, collider[3] + self.RADIUS)
+            if t is not None and t <= wall_t:
+                wall, wall_t = normal, t
+        if wall is not None:
+            self.inst.pos[:] = start + axis * max(0., wall_t - 1e-4)
+            incoming = float(np.dot(self.vel, wall))
+            if incoming < 0:
+                self.vel -= (1 + self.WALL_BOUNCE) * incoming * wall
+                for callback in self.on_hit:
+                    callback(self, "wall", -incoming)
+            return True
+        self.inst.pos[:] = start + axis * nearest
+        self.age = self.LIFETIME
+        if on_damage is not None:
+            on_damage(target, self.DAMAGE)
+        else:
+            target.take_damage(self.DAMAGE)
+        return True
+
+
+def ray_cylinder(origin, axis, center, radius, bottom, top):
+    """Ray intersection with a vertical collision cylinder, including its caps."""
+    delta = origin[[0, 2]] - center
+    ground_axis = axis[[0, 2]]
+    a = float(np.dot(ground_axis, ground_axis))
+    b = float(np.dot(delta, ground_axis))
+    c = float(np.dot(delta, delta)) - radius * radius
+    candidates = []
+    if c <= 0 and bottom <= origin[1] <= top:
+        normal = np.array([delta[0], 0., delta[1]])
+        norm = np.linalg.norm(normal)
+        return 0., normal / norm if norm > 1e-9 else -axis
+    if a > 1e-9 and b * b - a * c >= 0:
+        root = math.sqrt(b * b - a * c)
+        for t in ((-b - root) / a, (-b + root) / a):
+            y = origin[1] + axis[1] * t
+            if t >= 0 and bottom <= y <= top:
+                point = origin + axis * t
+                normal = np.array([point[0] - center[0], 0., point[2] - center[1]]) / radius
+                candidates.append((t, normal))
+    if abs(axis[1]) > 1e-9:
+        for y, sign in ((bottom, -1.), (top, 1.)):
+            t = (y - origin[1]) / axis[1]
+            if t >= 0 and np.linalg.norm((origin + axis * t)[[0, 2]] - center) <= radius:
+                candidates.append((t, np.array([0., sign, 0.])))
+    return min(candidates, key=lambda pair: pair[0]) if candidates else (None, None)
 
 
 # ---------------------------------------------------------------- picking

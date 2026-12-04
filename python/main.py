@@ -155,7 +155,8 @@ class Game:
                                       self.player.ammo_recharge_remaining,
                                       tuple(self.player.skill_levels.values()),
                                       self.combat.dashing, self.combat.target is not None,
-                                      self.encounter.status)
+                                      self.encounter.status,
+                                      (self.combat.dash_cooldown, self.combat.dog_cooldown))
 
     def spawn_mob(self, position, boss, index):
         inst = self.scene.make({"model": "mini-characters/character-knight.glb", "pos": position,
@@ -211,6 +212,7 @@ class Game:
         spawn = self.scene.data["player"]
         self.player.revive(spawn["pos"], math.radians(spawn.get("rotY", 0)))
         self.combat.cancel()
+        self.combat.reset_cooldowns()
         self.reset_encounter()
         self.close_conversation()
         self.walk_target = None
@@ -379,6 +381,7 @@ class Game:
             self.walk_target = None
             return
         self.player.recharge_ammo(dt)
+        self.combat.update_cooldowns(dt)
         before = self.player.pos.copy()
         self.player.colliders = list(self.scene.colliders) + [
             ("circle", enemy.pos[[0, 2]], enemy.RADIUS, 2.0)
@@ -396,6 +399,9 @@ class Game:
             self.dog.update(dt, self.player.pos)
         if self.conversation is None:
             self.encounter.update(dt, self.player, self.take_damage)
+        targets = [(enemy, *enemy.inst.aabb()) for enemy in self.enemies if enemy.hp > 0]
+        for ball in self.balls:
+            ball.update(dt, self.scene.colliders, targets, self.combat._damage)
         for enemy in self.enemies:
             shown = enemy.inst in self.everything
             if enemy.hp <= 0 and shown:
@@ -406,8 +412,6 @@ class Game:
             elif enemy.hp > 0 and not shown:
                 self.everything.append(enemy.inst)
                 self.pickable.append(enemy.inst)
-        for ball in self.balls:
-            ball.update(dt, self.scene.colliders)
         expired = {ball.inst for ball in self.balls if ball.expired}
         if expired:
             self.balls[:] = [ball for ball in self.balls if not ball.expired]

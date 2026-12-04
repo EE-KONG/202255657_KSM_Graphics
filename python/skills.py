@@ -104,6 +104,8 @@ class Enemy:
 class Combat:
     DASH_SPEED = 14.0
     DOG_SPEED = 10.0
+    DASH_COOLDOWN = 2.0
+    DOG_COOLDOWN = 10.0
 
     def __init__(self, player, dog, enemies, colliders=(), bystanders=(), on_defeat=None):
         self.player, self.dog, self.enemies = player, dog, enemies
@@ -115,6 +117,16 @@ class Combat:
         self.target = None
         self.dog_remaining = 0.0
         self.dog_damage = 0
+        self.dash_cooldown = 0.0
+        self.dog_cooldown = 0.0
+
+    def update_cooldowns(self, dt):
+        if self.player.hp > 0:
+            self.dash_cooldown = max(0.0, self.dash_cooldown - max(0., dt))
+            self.dog_cooldown = max(0.0, self.dog_cooldown - max(0., dt))
+
+    def reset_cooldowns(self):
+        self.dash_cooldown = self.dog_cooldown = 0.0
 
     @property
     def dashing(self):
@@ -127,17 +139,18 @@ class Combat:
         self.target = None
 
     def cast_dash(self):
-        if self.dashing or self.player.hp <= 0:
+        if self.dashing or self.player.hp <= 0 or self.dash_cooldown > 1e-9:
             return False
         self.dash_remaining, self.dash_damage = skill_stats(
             "dash_upgrade", self.player.skill_levels["dash_upgrade"])
         h = self.player.inst.heading
         self.dash_direction = np.array([math.sin(h), 0., math.cos(h)])
         self.player.look_at, self.player.emote = None, 0.0
+        self.dash_cooldown = self.DASH_COOLDOWN
         return True
 
     def cast_dog(self):
-        if self.target is not None or self.player.hp <= 0:
+        if self.target is not None or self.player.hp <= 0 or self.dog_cooldown > 1e-9:
             return False
         reach, damage = skill_stats("dog_bash_upgrade", self.player.skill_levels["dog_bash_upgrade"])
         nearby = [(float(np.linalg.norm((enemy.pos - self.dog.pos)[[0, 2]])), enemy)
@@ -149,6 +162,7 @@ class Combat:
         self.dog_remaining, self.dog_damage = reach + 1, damage
         self.dog.inst.pos[1] = 0
         self.dog.set_state("ATTACK")
+        self.dog_cooldown = self.DOG_COOLDOWN
         return True
 
     def _damage(self, enemy, damage):

@@ -54,6 +54,7 @@ class SkillTests(unittest.TestCase):
         self.player.pos[:] = 0
         self.combat.colliders = []
         self.dog.pos[:] = [0, 0, 2]
+        self.combat.update_cooldowns(2)
         self.combat.cast_dash()
         self.combat.update_player(1)
         self.assertLess(self.player.pos[2], 1.351)
@@ -124,6 +125,38 @@ class SkillTests(unittest.TestCase):
         self.combat.update_player(1)
         self.assertGreater(self.player.pos[2], 4)
         self.assertEqual(enemy.hp, 60)
+
+    def test_dash_two_second_cooldown_starts_on_successful_cast(self):
+        self.combat.cast_dash()
+        self.combat.update_player(1)
+        self.assertEqual(self.combat.dash_cooldown, 2)
+        self.combat.update_cooldowns(1.99)
+        self.assertFalse(self.combat.cast_dash())
+        self.combat.update_cooldowns(.01)
+        self.assertTrue(self.combat.cast_dash())
+
+    def test_dog_ten_second_cooldown_does_not_start_without_target(self):
+        self.assertFalse(self.combat.cast_dog())
+        self.assertEqual(self.combat.dog_cooldown, 0)
+        self.enemy([10, 0, 2])
+        self.combat.cast_dog()
+        self.combat.update_dog(1)
+        self.combat.update_cooldowns(9.99)
+        self.assertFalse(self.combat.cast_dog())
+        self.combat.update_cooldowns(.01)
+        self.assertTrue(self.combat.cast_dog())
+
+    def test_cancel_preserves_cooldown_death_freezes_and_reset_clears_it(self):
+        self.enemy([10, 0, 2])
+        self.combat.cast_dash()
+        self.combat.cast_dog()
+        self.combat.cancel()
+        self.assertEqual((self.combat.dash_cooldown, self.combat.dog_cooldown), (2, 10))
+        self.player.take_damage(100)
+        self.combat.update_cooldowns(20)
+        self.assertEqual((self.combat.dash_cooldown, self.combat.dog_cooldown), (2, 10))
+        self.combat.reset_cooldowns()
+        self.assertEqual((self.combat.dash_cooldown, self.combat.dog_cooldown), (0, 0))
 
 
 if __name__ == "__main__":

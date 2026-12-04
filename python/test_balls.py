@@ -8,7 +8,7 @@ from actors import Dog, Player
 from main import Game
 from physics import Ball
 from scene import SphereModel
-from skills import Combat
+from skills import Combat, Enemy
 
 
 class BallTests(unittest.TestCase):
@@ -101,6 +101,51 @@ class BallTests(unittest.TestCase):
         self.game.update(2.5, np.zeros(3), False)
         self.assertEqual(self.game.balls, [])
         self.assertEqual(self.game.everything, [])
+
+    def target(self, x, hp=100):
+        enemy = Enemy(SimpleNamespace(pos=np.array([x, 0., 0.]), animator=None), hp)
+        return (enemy, np.array([x - .4, 0., -.4]), np.array([x + .4, 2., .4]))
+
+    def projectile(self):
+        ball = self.game.throw()
+        ball.pos[:] = (0, 1, 0)
+        ball.vel[:] = (40, 0, 0)
+        return ball
+
+    def test_fast_ball_hits_first_enemy_once_and_is_consumed(self):
+        first, second = self.target(2, 20), self.target(3)
+        reward = Mock()
+        self.game.combat.on_defeat = reward
+        ball = self.projectile()
+        ball.update(.1, [], [second, first], self.game.combat._damage)
+        self.assertEqual(first[0].hp, 0)
+        self.assertEqual(second[0].hp, 100)
+        self.assertTrue(ball.expired)
+        ball.update(.1, [], [second, first], self.game.combat._damage)
+        reward.assert_called_once_with(first[0])
+
+    def test_dead_targets_are_ignored_and_boss_takes_damage(self):
+        dead, boss = self.target(1, 0), self.target(3, 1000)
+        self.projectile().update(.1, [], [dead, boss], self.game.combat._damage)
+        self.assertEqual(boss[0].hp, 980)
+
+    def test_ball_above_enemy_does_not_hit(self):
+        target = self.target(2)
+        ball = self.projectile()
+        ball.pos[1] = 4
+        ball.update(.1, [], [target], self.game.combat._damage)
+        self.assertEqual(target[0].hp, 100)
+        self.assertFalse(ball.expired)
+
+    def test_wall_or_tree_before_enemy_blocks_ball_damage(self):
+        for collider in (("box", np.array([1., -1.]), np.array([1.1, 1.]), 2.),
+                         ("circle", np.array([1., 0.]), .2, 2.)):
+            target = self.target(3)
+            ball = self.projectile()
+            ball.update(.1, [collider], [target], self.game.combat._damage)
+            self.assertEqual(target[0].hp, 100)
+            self.assertLess(ball.pos[0], 1)
+            self.assertLess(ball.vel[0], 0)
 
 
 class AmmoTests(unittest.TestCase):
