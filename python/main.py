@@ -38,6 +38,7 @@ from sound import Sound
 from shop import ITEMS, SKILL_ITEMS, Shop
 from skills import Combat
 from encounter import Encounter, Mob, RoadNavigation
+from loot import GoldLoot
 
 W, H = 1280, 720
 NPC_DIALOGUES = {
@@ -104,6 +105,8 @@ class Game:
                        d["dog"].get("wanderRadius", 4.0), scene.colliders)
         self.ball_model = SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))
         self.balls = []
+        self.gold_model = SphereModel(0.22, (1.0, 0.7, 0.03))
+        self.loot = GoldLoot(self.make_gold_drop)
         self.conversation = None
         self.shops = {name: Shop(items=dialogue["items"])
                       for name, dialogue in NPC_DIALOGUES.items()}
@@ -127,6 +130,7 @@ class Game:
         for inst in self.everything:
             self.renderer.upload(inst.model)
         self.renderer.upload(self.ball_model)
+        self.renderer.upload(self.gold_model)
         self.pickable = scene.props + [self.dog.inst] + [enemy.inst for enemy in self.enemies]
         self.npc_animators = [
             inst.animator for inst in scene.props
@@ -156,7 +160,13 @@ class Game:
                                       tuple(self.player.skill_levels.values()),
                                       self.combat.dashing, self.combat.target is not None,
                                       self.encounter.status,
-                                      (self.combat.dash_cooldown, self.combat.dog_cooldown))
+                                      (self.combat.dash_cooldown, self.combat.dog_cooldown),
+                                      self.shops["character-female-c"].gold, self.loot.notice)
+
+    def make_gold_drop(self, position):
+        inst = Instance(self.gold_model, position)
+        self.everything.append(inst)
+        return inst
 
     def spawn_mob(self, position, boss, index):
         inst = self.scene.make({"model": "mini-characters/character-knight.glb", "pos": position,
@@ -171,6 +181,7 @@ class Game:
 
     def reset_encounter(self):
         removed = set(self.encounter.reset())
+        self.loot.claimed.clear()
         self.everything[:] = [inst for inst in self.everything if inst not in removed]
         self.pickable[:] = [inst for inst in self.pickable if inst not in removed]
         if self.selected in removed:
@@ -187,8 +198,7 @@ class Game:
         return self.encounter.start(self.player)
 
     def on_enemy_defeated(self, enemy):
-        # Combat rewards fund the otherwise separate skill merchant account.
-        self.shops["character-female-c"].gold += 100
+        self.loot.drop(enemy)
 
     def cast_skill(self, key):
         if self.game_over or self.conversation is not None:
@@ -423,6 +433,12 @@ class Game:
             if self.dog.ball is not None and self.dog.ball.inst in expired:
                 self.dog.ball = None
                 self.dog.set_state("FOLLOW")
+        picked, gold = self.loot.update(dt, self.player)
+        if gold:
+            self.shops["character-female-c"].gold += gold
+            removed = set(picked)
+            self.everything[:] = [inst for inst in self.everything if inst not in removed]
+            self.sound.play("select")
         self.cam.follow(self.player.pos, dt)
         # third-person games put the ears on the character and turn them with the camera
         f = self.cam.forward_xz()
@@ -460,6 +476,8 @@ class Game:
             targets += [(enemy.inst, enemy.name, False, f"HP {enemy.hp} / {enemy.max_hp}")
                         for enemy in sorted(self.enemies, key=lambda e: np.linalg.norm(e.pos - self.player.pos))
                         if enemy.hp > 0 and np.linalg.norm(enemy.pos - self.player.pos) <= (24 if enemy.boss else 12)]
+            targets += [(inst, "100 G", False, "가까이 가면 획득") for inst in self.loot.drops
+                        if np.linalg.norm(inst.pos - self.player.pos) <= 10]
             for npc, name, nearest, hint in targets:
                 _, hi = npc.aabb()
                 point = np.array([npc.pos[0], hi[1] + 0.3, npc.pos[2], 1.0])
@@ -473,7 +491,7 @@ class Game:
                     labels.append(label if hint is None else (*label, hint))
             if labels:
                 self.dialogue_panel.show_nearby(labels, reserved=(
-                    (24, 24, 320, 250), (self.minimap.left, self.minimap.top, MAP_SIZE, MAP_SIZE)))
+                    (24, 24, 320, 308), (self.minimap.left, self.minimap.top, MAP_SIZE, MAP_SIZE)))
                 self.dialogue_panel.draw()
         if self.game_over:
             self.status_panel.draw()

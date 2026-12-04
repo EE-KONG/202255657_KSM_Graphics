@@ -45,6 +45,8 @@ class HealthTests(unittest.TestCase):
         game.combat.dashing = False
         game.combat.target = None
         game.encounter = Mock()
+        game.loot = SimpleNamespace(notice="")
+        game.shops = {"character-female-c": SimpleNamespace(gold=200)}
         game.reset_encounter = Mock()
         game.dog = Mock()
         ball = Mock()

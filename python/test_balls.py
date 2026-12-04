@@ -9,6 +9,7 @@ from main import Game
 from physics import Ball
 from scene import SphereModel
 from skills import Combat, Enemy
+from loot import GoldLoot
 
 
 class BallTests(unittest.TestCase):
@@ -31,6 +32,7 @@ class BallTests(unittest.TestCase):
         self.game.enemies = []
         self.game.combat = Combat(self.game.player, self.game.dog, [])
         self.game.encounter = Mock()
+        self.game.loot = GoldLoot(Mock())
         self.game.sound = Mock()
         self.game.cam = Mock()
         self.game.cam.forward_xz.return_value = np.array([0., 0., 1.])

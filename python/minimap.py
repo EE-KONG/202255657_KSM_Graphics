@@ -102,6 +102,8 @@ class Minimap:
                 color = (0.75, 0.1, 0.9) if enemy.boss else (0.9, 0.1, 0.12)
                 r.draw_shapes(disc(enemy.pos, s * (0.9 if enemy.boss else 0.5), y=y),
                               GL_TRIANGLES, view, proj, color)
+        for drop in game.loot.drops:
+            r.draw_shapes(disc(drop.pos, s * 0.35, y=y), GL_TRIANGLES, view, proj, (1., 0.75, 0.1))
         d = game.dog.pos
         r.draw_shapes(disc(d, s * 0.75, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
         r.draw_shapes(disc(d, s * 0.6, y=y), GL_TRIANGLES, view, proj, (0.95, 0.55, 0.15))

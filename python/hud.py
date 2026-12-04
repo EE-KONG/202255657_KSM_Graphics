@@ -14,15 +14,16 @@ class StatusPanel(DialoguePanel):
 
     def show_status(self, hp, max_hp, ammo, max_ammo, recharge_remaining,
                     skill_levels=(0, 0), dashing=False, dog_attacking=False, encounter_text="",
-                    cooldowns=(0., 0.)):
+                    cooldowns=(0., 0.), gold=200, loot_notice=""):
         seconds = max(0, math.ceil(recharge_remaining - 1e-9))
         cooldown_seconds = tuple(max(0, math.ceil(value - 1e-9)) for value in cooldowns)
-        key = (hp, max_hp, ammo, max_ammo, seconds, skill_levels, dashing, dog_attacking, encounter_text, cooldown_seconds)
+        key = (hp, max_hp, ammo, max_ammo, seconds, skill_levels, dashing, dog_attacking,
+               encounter_text, cooldown_seconds, gold, loot_notice)
         if key == self._status_key:
             return
         self.buttons = []
         surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        pygame.draw.rect(surface, (22, 31, 43), (24, 24, 320, 250), border_radius=8)
+        pygame.draw.rect(surface, (22, 31, 43), (24, 24, 320, 308), border_radius=8)
         text = self.name_font.render(f"HP  {hp:g} / {max_hp:g}", True, (245, 248, 250))
         surface.blit(text, (40, 34))
         pygame.draw.rect(surface, (65, 43, 51), (40, 76, 268, 18), border_radius=4)
@@ -39,6 +40,8 @@ class StatusPanel(DialoguePanel):
             text = f"{name} Lv.{skill_levels[index]} · {status}"
             surface.blit(self.hint_font.render(text, True, (143, 219, 213)), (40, 173 + index * 27))
         surface.blit(self.hint_font.render(encounter_text, True, (255, 210, 122)), (40, 237))
+        surface.blit(self.name_font.render(f"강화 골드  {gold} G", True, (255, 210, 122)), (40, 263))
+        surface.blit(self.hint_font.render(loot_notice, True, (255, 230, 151)), (40, 298))
         if hp <= 0:
             box = pygame.Rect(0, 0, 520, 270)
             box.center = (self.width // 2, self.height // 2)
