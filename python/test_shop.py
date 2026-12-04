@@ -68,6 +68,7 @@ class ShopInteractionTests(unittest.TestCase):
     def setUp(self):
         self.game = Game.__new__(Game)
         self.game.player = SimpleNamespace(pos=np.zeros(3), inst=SimpleNamespace(heading=0),
+                                           hp=100,
                                            WALK=Player.WALK, SPRINT=Player.SPRINT,
                                            THROW_SPEED=Player.THROW_SPEED)
         self.game.dialogue_panel = Mock()

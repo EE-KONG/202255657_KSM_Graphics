@@ -4,6 +4,7 @@ Controls
   W A S D        move (relative to the camera)      Shift   sprint
   F              throw the ball                     E       wave
   R              talk to the nearest available NPC
+  H              take 25 damage (HP testing)
   Left click     select an object / walk to a spot on the ground or on the minimap
   Left drag      turn the camera                    Wheel   zoom
   B              show colliders                     F12     screenshot
@@ -26,6 +27,7 @@ from OpenGL.GL import GL_RGB, GL_UNSIGNED_BYTE, glReadPixels
 from actors import Dog, Player, heading_of
 from camera import FollowCamera
 from dialogue import DialoguePanel, conversation_view
+from hud import StatusPanel
 from minimap import RANGE, Minimap
 from minimap import SIZE as MAP_SIZE
 from physics import Ball, mouse_ray, ray_aabb, ray_ground
@@ -132,9 +134,32 @@ class Game:
         self.show_boxes = False
         self.minimap = Minimap(W, H)
         self.dialogue_panel = DialoguePanel(W, H)
+        self.status_panel = StatusPanel(W, H)
+
+    @property
+    def game_over(self):
+        return self.player.hp <= 0
+
+    def take_damage(self, amount):
+        self.player.take_damage(amount)
+        if self.game_over:
+            self.close_conversation()
+            self.walk_target = None
+        self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
+
+    def restart(self):
+        if not self.game_over:
+            return
+        spawn = self.scene.data["player"]
+        self.player.revive(spawn["pos"], math.radians(spawn.get("rotY", 0)))
+        self.close_conversation()
+        self.walk_target = None
+        self.stuck = 0.0
+        self.cam.target = self.player.pos + (0, 1.4, 0)
+        self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
 
     def on_dog_greet(self, dog):
-        if self.conversation is None:
+        if not self.game_over and self.conversation is None:
             self.player.wave(toward=dog.pos.copy())
 
     def nearby_npcs(self):
@@ -149,7 +174,7 @@ class Game:
         return [npc for _, npc in sorted(candidates, key=lambda pair: pair[0])]
 
     def interact(self):
-        if self.conversation is None:
+        if not self.game_over and self.conversation is None:
             nearby = self.nearby_npcs()
             if nearby:
                 self.selected = nearby[0]
@@ -162,7 +187,7 @@ class Game:
 
     def start_conversation(self, npc):
         delta = npc.pos - self.player.pos
-        if (self.conversation is not None or npc.name not in NPC_DIALOGUES
+        if (self.game_over or self.conversation is not None or npc.name not in NPC_DIALOGUES
                 or np.hypot(delta[0], delta[2]) > NPC_INTERACTION_DISTANCE):
             return
         direction = npc.pos - self.player.pos
@@ -189,6 +214,11 @@ class Game:
     # -- input -------------------------------------------------------------
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
+        if self.game_over:
+            self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
+            if self.status_panel.action_at(mx, my) == "restart":
+                self.restart()
+            return
         if self.conversation is not None:
             action = self.dialogue_panel.action_at(mx, my)
             if action == "close":
@@ -238,10 +268,11 @@ class Game:
                 print("selected", best.name)
 
     def throw(self):
-        self.player.throw(self.ball, self.cam.forward_xz())
+        if not self.game_over and self.conversation is None:
+            self.player.throw(self.ball, self.cam.forward_xz())
 
     def move_input(self, keys):
-        if self.conversation is not None:
+        if self.game_over or self.conversation is not None:
             return np.zeros(3)
         fwd = self.cam.forward_xz()
         right = np.array([-fwd[2], 0, fwd[0]])
@@ -260,6 +291,10 @@ class Game:
 
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
+        if self.game_over:
+            self.close_conversation()
+            self.walk_target = None
+            return
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
         if self.walk_target is not None:              # blocked by a wall for a while: give up
@@ -293,7 +328,7 @@ class Game:
         self.minimap.draw(self)
         if self.conversation is not None:
             self.dialogue_panel.draw()
-        else:
+        elif not self.game_over:
             labels = []
             for index, npc in enumerate(self.nearby_npcs()):
                 _, hi = npc.aabb()
@@ -308,6 +343,8 @@ class Game:
             if labels:
                 self.dialogue_panel.show_nearby(labels)
                 self.dialogue_panel.draw()
+        self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
+        self.status_panel.draw()
 
 
 class Demo:
@@ -402,6 +439,8 @@ def main():
                 else:
                     game.close_conversation()
             elif e.type == pygame.KEYDOWN:
+                if game.game_over:
+                    continue
                 if e.key == pygame.K_b:
                     game.show_boxes = not game.show_boxes
                 elif e.key == pygame.K_f and game.conversation is None:
@@ -410,6 +449,8 @@ def main():
                     game.player.wave()
                 elif e.key == pygame.K_r:
                     game.interact()
+                elif e.key == pygame.K_h:
+                    game.take_damage(25)
                 elif e.key == pygame.K_m:
                     game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:
@@ -418,13 +459,13 @@ def main():
                 press, dragged = e.pos, 0
             elif e.type == pygame.MOUSEMOTION and e.buttons[0]:
                 dragged += abs(e.rel[0]) + abs(e.rel[1])
-                if dragged >= CLICK_PIXELS and game.conversation is None:
+                if dragged >= CLICK_PIXELS and game.conversation is None and not game.game_over:
                     cam.rotate(*e.rel)
             elif e.type == pygame.MOUSEBUTTONUP and e.button == 1:
                 if press is not None and dragged < CLICK_PIXELS:
                     game.click(*e.pos)
                 press = None
-            elif e.type == pygame.MOUSEWHEEL and game.conversation is None:
+            elif e.type == pygame.MOUSEWHEEL and game.conversation is None and not game.game_over:
                 cam.zoom(e.y)
 
         keys = pygame.key.get_pressed()

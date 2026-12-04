@@ -44,6 +44,7 @@ def smoothstep(x):
 
 
 class Player:
+    MAX_HP = 100
     WALK, SPRINT = 2.2, 5.0          # m/s
     TURN = 90.0                      # rad/s
     RADIUS = 0.35                    # m, for collision
@@ -51,6 +52,7 @@ class Player:
 
     def __init__(self, inst, colliders=()):
         self.inst = inst
+        self.hp = self.MAX_HP
         self.anim = inst.animator
         self.anim.play("idle")
         self.colliders = colliders
@@ -63,6 +65,21 @@ class Player:
     @property
     def pos(self):
         return self.inst.pos
+
+    def take_damage(self, amount):
+        self.hp = max(0, self.hp - max(0, amount))
+
+    def heal(self, amount):
+        if self.hp > 0:
+            self.hp = min(self.MAX_HP, self.hp + max(0, amount))
+
+    def revive(self, position, heading):
+        self.hp = self.MAX_HP
+        self.inst.pos[:] = position
+        self.inst.heading = heading
+        self.look_at = None
+        self.emote = self._stride = 0.0
+        self.anim.play("idle", restart=True)
 
     def _one_shot(self, clip, repeat=1):
         if self.anim.has(clip):
