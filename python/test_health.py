@@ -44,6 +44,8 @@ class HealthTests(unittest.TestCase):
         game.combat = Mock()
         game.combat.dashing = False
         game.combat.target = None
+        game.encounter = Mock()
+        game.reset_encounter = Mock()
         game.dog = Mock()
         ball = Mock()
         game.balls = [ball]

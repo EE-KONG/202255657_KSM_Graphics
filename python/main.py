@@ -4,7 +4,7 @@ Controls
   W A S D        move (relative to the camera)      Shift   sprint
   F              throw the ball                     Q       dash
   E              dog body bash (nearest enemy within range)
-  R              talk to the nearest available NPC
+  R              interact with the nearest NPC / central statue
   H              take 25 damage (HP testing)
   Left click     select an object / walk to a spot on the ground or on the minimap
   Left drag      turn the camera                    Wheel   zoom
@@ -36,7 +36,8 @@ from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
 from shop import ITEMS, SKILL_ITEMS, Shop
-from skills import Combat, Enemy
+from skills import Combat
+from encounter import Encounter, Mob, RoadNavigation
 
 W, H = 1280, 720
 NPC_DIALOGUES = {
@@ -107,8 +108,9 @@ class Game:
         self.shops = {name: Shop(items=dialogue["items"])
                       for name, dialogue in NPC_DIALOGUES.items()}
         self.shop_open = False
-        self.enemies = [Enemy(scene.make(desc), desc.get("hp", 100), desc.get("name", "훈련용 적"))
-                        for desc in d.get("enemies", [])]
+        self.enemies = []
+        self.statue = next((inst for inst in scene.props if inst.name == "statue_obelisk"), None)
+        self.encounter = Encounter(RoadNavigation(scene.props, scene.colliders), self.enemies, self.spawn_mob)
         self.combat = Combat(self.player, self.dog, self.enemies, scene.colliders,
                              [inst for inst in scene.props if inst.name in NPC_DIALOGUES],
                              on_defeat=self.on_enemy_defeated)
@@ -152,10 +154,39 @@ class Game:
                                       self.player.ammo, self.player.MAX_AMMO,
                                       self.player.ammo_recharge_remaining,
                                       tuple(self.player.skill_levels.values()),
-                                      self.combat.dashing, self.combat.target is not None)
+                                      self.combat.dashing, self.combat.target is not None,
+                                      self.encounter.status)
+
+    def spawn_mob(self, position, boss, index):
+        inst = self.scene.make({"model": "mini-characters/character-knight.glb", "pos": position,
+                                "scale": 1.7 if boss else 1.0})
+        mob = Mob(inst, boss, seed=index)
+        if not boss:
+            mob.name = f"잡몹 {index + 1}"
+        self.renderer.upload(inst.model)
+        self.everything.append(inst)
+        self.pickable.append(inst)
+        return mob
+
+    def reset_encounter(self):
+        removed = set(self.encounter.reset())
+        self.everything[:] = [inst for inst in self.everything if inst not in removed]
+        self.pickable[:] = [inst for inst in self.pickable if inst not in removed]
+        if self.selected in removed:
+            self.selected = None
+
+    def start_encounter(self):
+        if (self.game_over or self.conversation is not None or self.statue is None
+                or self.encounter.active
+                or np.linalg.norm((self.statue.pos - self.player.pos)[[0, 2]]) > NPC_INTERACTION_DISTANCE):
+            return False
+        self.combat.cancel()
+        self.reset_encounter()
+        self.walk_target = None
+        return self.encounter.start(self.player)
 
     def on_enemy_defeated(self, enemy):
-        # Training rewards fund the otherwise separate skill merchant account.
+        # Combat rewards fund the otherwise separate skill merchant account.
         self.shops["character-female-c"].gold += 100
 
     def cast_skill(self, key):
@@ -180,6 +211,7 @@ class Game:
         spawn = self.scene.data["player"]
         self.player.revive(spawn["pos"], math.radians(spawn.get("rotY", 0)))
         self.combat.cancel()
+        self.reset_encounter()
         self.close_conversation()
         self.walk_target = None
         self.stuck = 0.0
@@ -203,11 +235,20 @@ class Game:
 
     def interact(self):
         if not self.game_over and self.conversation is None:
-            nearby = self.nearby_npcs()
+            nearby = self.nearby_interactables()
             if nearby:
                 self.selected = nearby[0]
-                self.start_conversation(nearby[0])
+                if nearby[0] is self.statue:
+                    self.start_encounter()
+                else:
+                    self.start_conversation(nearby[0])
                 self.sound.play("select")
+
+    def nearby_interactables(self):
+        nearby = self.nearby_npcs()
+        if self.statue is not None and np.linalg.norm((self.statue.pos - self.player.pos)[[0, 2]]) <= NPC_INTERACTION_DISTANCE:
+            nearby.append(self.statue)
+        return sorted(nearby, key=lambda inst: np.linalg.norm((inst.pos - self.player.pos)[[0, 2]]))
 
     @property
     def shop(self):
@@ -283,7 +324,8 @@ class Game:
             self.sound.play("move")
         else:
             is_npc = best is not None and best.name in NPC_DIALOGUES
-            if is_npc:
+            is_statue = best is not None and best is self.statue
+            if is_npc or is_statue:
                 delta = best.pos - self.player.pos
                 distance = np.hypot(delta[0], delta[2])
                 if distance > NPC_INTERACTION_DISTANCE:
@@ -293,6 +335,8 @@ class Game:
             self.sound.play("select")
             if is_npc:
                 self.start_conversation(best)
+            elif is_statue:
+                self.start_encounter()
             elif best is not None:
                 print("selected", best.name)
 
@@ -335,8 +379,6 @@ class Game:
             self.walk_target = None
             return
         self.player.recharge_ammo(dt)
-        for enemy in self.enemies:
-            enemy.update(dt)
         before = self.player.pos.copy()
         self.player.colliders = list(self.scene.colliders) + [
             ("circle", enemy.pos[[0, 2]], enemy.RADIUS, 2.0)
@@ -352,6 +394,8 @@ class Game:
             animator.update(dt)
         if self.conversation is not None or not self.combat.update_dog(dt):
             self.dog.update(dt, self.player.pos)
+        if self.conversation is None:
+            self.encounter.update(dt, self.player, self.take_damage)
         for enemy in self.enemies:
             shown = enemy.inst in self.everything
             if enemy.hp <= 0 and shown:
@@ -398,10 +442,16 @@ class Game:
             self.dialogue_panel.draw()
         elif not self.game_over:
             labels = []
-            targets = [(npc, NPC_DIALOGUES[npc.name]["name"], index == 0, None)
-                       for index, npc in enumerate(self.nearby_npcs())]
+            targets = []
+            for index, inst in enumerate(self.nearby_interactables()):
+                if inst is self.statue:
+                    hint = "전투 진행 중" if self.encounter.active else "[R] 전투 시작 / 클릭" if index == 0 else "클릭으로 전투 시작"
+                    targets.append((inst, "중앙 석상", index == 0, hint))
+                else:
+                    targets.append((inst, NPC_DIALOGUES[inst.name]["name"], index == 0, None))
             targets += [(enemy.inst, enemy.name, False, f"HP {enemy.hp} / {enemy.max_hp}")
-                        for enemy in self.enemies if enemy.hp > 0]
+                        for enemy in sorted(self.enemies, key=lambda e: np.linalg.norm(e.pos - self.player.pos))
+                        if enemy.hp > 0 and np.linalg.norm(enemy.pos - self.player.pos) <= (24 if enemy.boss else 12)]
             for npc, name, nearest, hint in targets:
                 _, hi = npc.aabb()
                 point = np.array([npc.pos[0], hi[1] + 0.3, npc.pos[2], 1.0])
@@ -414,7 +464,8 @@ class Game:
                     label = (name, int(x), int(y), nearest)
                     labels.append(label if hint is None else (*label, hint))
             if labels:
-                self.dialogue_panel.show_nearby(labels)
+                self.dialogue_panel.show_nearby(labels, reserved=(
+                    (24, 24, 320, 250), (self.minimap.left, self.minimap.top, MAP_SIZE, MAP_SIZE)))
                 self.dialogue_panel.draw()
         if self.game_over:
             self.status_panel.draw()

@@ -71,12 +71,13 @@ class DialoguePanel:
         self.buttons = []
         self._nearby_key = None
 
-    def show_nearby(self, labels):
-        key = tuple(labels)
+    def show_nearby(self, labels, reserved=()):
+        key = (tuple(labels), tuple(reserved))
         if key == self._nearby_key:
             return
         self.buttons = []
         surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        occupied = [pygame.Rect(rect) for rect in reserved]
         for name, x, y, nearest, *extra in labels:
             text = self.name_font.render(name, True, (143, 219, 213))
             hint_text = extra[0] if extra else "[R] 대화 / 클릭" if nearest else "클릭으로 대화"
@@ -85,6 +86,9 @@ class DialoguePanel:
             box = pygame.Rect(0, 0, max(text.get_width(), hint.get_width()) + 24, 64)
             box.midbottom = (x, y)
             box.clamp_ip(surface.get_rect())
+            if any(box.colliderect(rect) for rect in occupied):
+                continue
+            occupied.append(box)
             pygame.draw.rect(surface, (22, 31, 43), box, border_radius=6)
             surface.blit(text, text.get_rect(midtop=(box.centerx, box.top + 5)))
             surface.blit(hint, hint.get_rect(midtop=(box.centerx, box.top + 35)))

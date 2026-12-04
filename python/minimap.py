@@ -97,6 +97,11 @@ class Minimap:
                 b = ball.pos
                 r.draw_shapes(disc(b, s * 0.55, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
                 r.draw_shapes(disc(b, s * 0.4, y=y), GL_TRIANGLES, view, proj, (0.9, 0.1, 0.06))
+        for enemy in game.enemies:
+            if enemy.hp > 0:
+                color = (0.75, 0.1, 0.9) if enemy.boss else (0.9, 0.1, 0.12)
+                r.draw_shapes(disc(enemy.pos, s * (0.9 if enemy.boss else 0.5), y=y),
+                              GL_TRIANGLES, view, proj, color)
         d = game.dog.pos
         r.draw_shapes(disc(d, s * 0.75, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
         r.draw_shapes(disc(d, s * 0.6, y=y), GL_TRIANGLES, view, proj, (0.95, 0.55, 0.15))

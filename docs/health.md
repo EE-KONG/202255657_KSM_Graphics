@@ -11,6 +11,7 @@
 피해 발생 기능에서는 `game.take_damage(amount)`를 호출한다.
 `player.heal(amount)`는 생존 중에만 회복하며 최대 HP를 넘지 않는다.
 HP가 0이면 회복으로 부활하지 않고 다시 시작 버튼을 사용한다.
-현재는 전투나 자동 피해가 없으며 `H` 키로 흐름을 확인할 수 있다.
+석상 전투의 잡몹과 보스에게 근접 공격을 받으면 HP가 감소한다.
+`H` 키로도 흐름을 확인할 수 있다. 부활하면 진행 중인 석상 전투가 초기화된다.
 
 검증: `python/` 폴더에서 `uv run python -m unittest test_health test_shop -v`.

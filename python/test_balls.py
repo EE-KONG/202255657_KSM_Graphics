@@ -28,6 +28,7 @@ class BallTests(unittest.TestCase):
         self.game.scene = SimpleNamespace(colliders=[])
         self.game.enemies = []
         self.game.combat = Combat(self.game.player, self.game.dog, [])
+        self.game.encounter = Mock()
         self.game.sound = Mock()
         self.game.cam = Mock()
         self.game.cam.forward_xz.return_value = np.array([0., 0., 1.])

@@ -88,6 +88,7 @@ class ShopInteractionTests(unittest.TestCase):
         self.game.dialogue_panel = Mock()
         self.game.sound = Mock()
         self.game.combat = Mock()
+        self.game.statue = None
         self.game.shops = {name: Shop(items=dialogue["items"])
                            for name, dialogue in NPC_DIALOGUES.items()}
         self.game.conversation = None
