@@ -129,15 +129,17 @@ class DialoguePanel:
             surface.blit(balance, (box.left + 32, box.top + 66))
             for index, item in enumerate(shop.items):
                 y = box.top + 116 + index * 92
-                surface.blit(self.item_font.render(f"{item.name}  ·  {item.price} G", True,
+                item_label = f"{item.name}  ·  {item.price} G" if item.available else item.name
+                surface.blit(self.item_font.render(item_label, True,
                                                    (245, 248, 250)), (box.left + 32, y))
                 surface.blit(self.hint_font.render(item.description, True, (205, 230, 238)),
                              (box.left + 32, y + 34))
                 owned = item.id in shop.owned
                 affordable = shop.gold >= item.price
-                label = "구매 완료" if owned else "구매" if affordable else "잔액 부족"
+                label = ("준비 중" if not item.available else "구매 완료" if owned
+                         else "구매" if affordable else "잔액 부족")
                 self._button(surface, (box.right - 150, y + 4, 118, 42), label,
-                             f"buy:{item.id}", not owned and affordable)
+                             f"buy:{item.id}", item.available and not owned and affordable)
                 pygame.draw.line(surface, (199, 224, 233), (box.left + 32, y + 75),
                                  (box.right - 32, y + 75), 2)
             self._button(surface, (box.right - 182, box.bottom - 62, 150, 40), "뒤로", "back")

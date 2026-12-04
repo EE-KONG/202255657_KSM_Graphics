@@ -32,19 +32,19 @@ from physics import Ball, mouse_ray, ray_aabb, ray_ground
 from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
-from shop import ITEMS, Shop
+from shop import ITEMS, SKILL_ITEMS, Shop
 
 W, H = 1280, 720
 NPC_DIALOGUES = {
     "character-female-b": {
         "name": "SANG_IN_1",
         "message": "어서 오세요, 무엇을 도와드릴까요?",
-        "items": (ITEMS[0],),
+        "items": ITEMS,
     },
     "character-female-c": {
         "name": "SANG_IN_2",
-        "message": "안녕하십니까? 최상의 서비스로 모셔 드립니다!",
-        "items": (ITEMS[1],),
+        "message": "돌진과 강아지 몸통박치기 강화를 준비하고 있어요.",
+        "items": SKILL_ITEMS,
     },
 }
 NPC_INTERACTION_DISTANCE = 5.0

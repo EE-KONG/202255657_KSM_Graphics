@@ -8,7 +8,7 @@ import numpy as np
 
 from actors import Player
 from main import Game, NPC_DIALOGUES
-from shop import ITEMS, Shop
+from shop import ITEMS, SKILL_ITEMS, Shop
 
 
 class ShopTests(unittest.TestCase):
@@ -48,11 +48,20 @@ class ShopTests(unittest.TestCase):
         self.assertFalse(Shop().owned)
 
     def test_merchant_catalog_rejects_another_merchants_item(self):
-        shop = Shop(items=(ITEMS[0],))
+        shop = Shop(items=SKILL_ITEMS)
         shop.purchase("ball", self.player)
         self.assertEqual(shop.gold, 200)
         self.assertFalse(shop.owned)
         self.assertEqual(self.player.THROW_SPEED, Player.THROW_SPEED)
+
+    def test_future_skill_upgrades_cannot_charge_or_claim_an_effect(self):
+        shop = Shop(items=SKILL_ITEMS)
+        before = vars(self.player).copy()
+        for item in SKILL_ITEMS:
+            self.assertIn("스킬 구현 후", shop.purchase(item.id, self.player))
+        self.assertEqual(shop.gold, 200)
+        self.assertFalse(shop.owned)
+        self.assertEqual(vars(self.player), before)
 
 
 class ShopInteractionTests(unittest.TestCase):
@@ -100,16 +109,21 @@ class ShopInteractionTests(unittest.TestCase):
         self.click_action("shop")
         self.click_action("buy:shoes")
         first_shop = self.game.shop
+        self.assertEqual([item.id for item in first_shop.items], ["shoes", "ball"])
+        self.click_action("buy:ball")
         self.game.close_conversation()
         self.game.start_conversation(self.other_npc)
         self.assertIsNot(self.game.shop, first_shop)
         self.assertEqual(self.game.shop.gold, 200)
         self.assertFalse(self.game.shop.owned)
-        self.assertEqual([item.id for item in self.game.shop.items], ["ball"])
+        self.assertEqual([item.id for item in self.game.shop.items],
+                         ["dash_upgrade", "dog_bash_upgrade"])
         self.click_action("shop")
-        self.click_action("buy:ball")
-        self.assertEqual(first_shop.gold, 150)
-        self.assertEqual(first_shop.owned, {"shoes"})
+        self.click_action("buy:dash_upgrade")
+        self.assertEqual(self.game.shop.gold, 200)
+        self.assertFalse(self.game.shop.owned)
+        self.assertEqual(first_shop.gold, 70)
+        self.assertEqual(first_shop.owned, {"shoes", "ball"})
 
     def test_interact_chooses_nearest_and_ignores_input_during_dialogue(self):
         self.game.close_conversation()
