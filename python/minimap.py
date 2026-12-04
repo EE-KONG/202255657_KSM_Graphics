@@ -92,10 +92,11 @@ class Minimap:
                 ring += [(t[0] + s * 0.6 * math.cos(a0), y, t[2] + s * 0.6 * math.sin(a0)),
                          (t[0] + s * 0.6 * math.cos(a1), y, t[2] + s * 0.6 * math.sin(a1))]
             r.draw_shapes(ring, GL_LINES, view, proj, (0.2, 1.0, 0.4))
-        if not game.ball.held or game.dog.state == "RETURN":
-            b = game.ball.pos
-            r.draw_shapes(disc(b, s * 0.55, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
-            r.draw_shapes(disc(b, s * 0.4, y=y), GL_TRIANGLES, view, proj, (0.9, 0.1, 0.06))
+        for ball in game.balls:
+            if not ball.held or game.dog.state == "RETURN":
+                b = ball.pos
+                r.draw_shapes(disc(b, s * 0.55, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
+                r.draw_shapes(disc(b, s * 0.4, y=y), GL_TRIANGLES, view, proj, (0.9, 0.1, 0.06))
         d = game.dog.pos
         r.draw_shapes(disc(d, s * 0.75, y=y), GL_TRIANGLES, view, proj, (0.1, 0.1, 0.1))
         r.draw_shapes(disc(d, s * 0.6, y=y), GL_TRIANGLES, view, proj, (0.95, 0.55, 0.15))

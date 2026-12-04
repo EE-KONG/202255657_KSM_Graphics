@@ -41,7 +41,9 @@ class HealthTests(unittest.TestCase):
         game.status_panel = Mock()
         game.scene = SimpleNamespace(data={"player": {"pos": [2, 0, 6], "rotY": 90}})
         game.cam = Mock()
-        game.dog, game.ball = Mock(), Mock()
+        game.dog = Mock()
+        ball = Mock()
+        game.balls = [ball]
         self.player.WALK *= 1.25
         self.player.look_at = np.ones(3)
         self.player.emote = 2
@@ -55,7 +57,7 @@ class HealthTests(unittest.TestCase):
         game.interact()
         game.update(0.1, np.ones(3), True)
         game.dog.update.assert_not_called()
-        game.ball.update.assert_not_called()
+        ball.update.assert_not_called()
         game.status_panel.action_at.return_value = None
         game.click(0, 0)
         self.assertTrue(game.game_over)

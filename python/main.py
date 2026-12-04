@@ -1,4 +1,4 @@
-"""P3 Starter: walk around a Kenney town with a dog that greets you and plays fetch.
+"""P3 Starter: walk around a Kenney town with a dog and throwable balls.
 
 Controls
   W A S D        move (relative to the camera)      Shift   sprint
@@ -99,25 +99,24 @@ class Game:
         self.player = Player(scene.make(d["player"]), scene.colliders)
         self.dog = Dog(scene.make(d["dog"]), d["dog"].get("home", d["dog"]["pos"]),
                        d["dog"].get("wanderRadius", 4.0), scene.colliders)
-        self.ball = Ball(Instance(SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))))
+        self.ball_model = SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))
+        self.balls = []
         self.conversation = None
         self.shops = {name: Shop(items=dialogue["items"])
                       for name, dialogue in NPC_DIALOGUES.items()}
         self.shop_open = False
-        # observers: the player waves back when greeted, the dog chases a thrown ball
+        # observers: the player waves back when greeted
         self.dog.on_greet.append(self.on_dog_greet)
-        self.player.on_throw.append(lambda pl: self.dog.ball_thrown(self.ball, pl.pos))
         # sound effects are observers too: they react to the same events
         self.sound = snd = Sound()
         self.player.on_step.append(lambda pl: snd.play("step_" + scene.surface(pl.pos), pl.pos))
         self.player.on_throw.append(lambda pl: snd.play("throw", pl.pos + (0, 1.2, 0)))
-        self.ball.on_hit.append(lambda b, kind, v: snd.play("bounce" if kind == "ground" else "wall",
-                                                            b.pos, min(1.0, v / 5.0)))
         self.dog.on_bark.append(lambda dg: snd.play("bark", dg.pos + (0, 0.5, 0)))
 
-        self.everything = [scene.ground] + scene.props + [self.player.inst, self.dog.inst, self.ball.inst]
+        self.everything = [scene.ground] + scene.props + [self.player.inst, self.dog.inst]
         for inst in self.everything:
             self.renderer.upload(inst.model)
+        self.renderer.upload(self.ball_model)
         self.pickable = scene.props + [self.dog.inst]
         self.npc_animators = [
             inst.animator for inst in scene.props
@@ -267,9 +266,16 @@ class Game:
             elif best is not None:
                 print("selected", best.name)
 
-    def throw(self):
+    def throw(self, direction=None):
         if not self.game_over and self.conversation is None:
-            self.player.throw(self.ball, self.cam.forward_xz())
+            ball = Ball(Instance(self.ball_model))
+            ball.on_hit.append(lambda b, kind, v: self.sound.play(
+                "bounce" if kind == "ground" else "wall", b.pos, min(1.0, v / 5.0)))
+            self.balls.append(ball)
+            self.everything.append(ball.inst)
+            self.player.throw(ball, self.cam.forward_xz() if direction is None else direction)
+            self.dog.ball_thrown(ball, self.player.pos)
+            return ball
 
     def move_input(self, keys):
         if self.game_over or self.conversation is not None:
@@ -305,7 +311,8 @@ class Game:
         for animator in self.npc_animators:
             animator.update(dt)
         self.dog.update(dt, self.player.pos)
-        self.ball.update(dt, self.scene.colliders)
+        for ball in self.balls:
+            ball.update(dt, self.scene.colliders)
         self.cam.follow(self.player.pos, dt)
         # third-person games put the ears on the character and turn them with the camera
         f = self.cam.forward_xz()
@@ -368,7 +375,7 @@ class Demo:
                 g.walk_target = np.array([e["walk"][0], 0.0, e["walk"][1]])
                 g.stuck = 0.0
             if "throw" in e:
-                g.player.throw(g.ball, np.array([e["throw"][0], 0.0, e["throw"][1]]))
+                g.throw(np.array([e["throw"][0], 0.0, e["throw"][1]]))
             if "click" in e:                           # click where a world point appears on screen
                 c = g.cam.proj(W / H) @ g.cam.view() @ np.array([*e["click"], 1.0])
                 g.click((c[0] / c[3] + 1) / 2 * W, (1 - c[1] / c[3]) / 2 * H)

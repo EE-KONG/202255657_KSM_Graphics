@@ -10,7 +10,7 @@ The dog is a small state machine (W13 Game Programming Patterns):
 
 Events use the observer pattern (W13): the dog calls on_greet when it starts a
 greeting, the player calls on_throw when the ball leaves the hand. main.py
-connects them: the player waves back, and the dog runs after the ball.
+connects the greeting and sound observers. Fetch is currently locked by FETCH_ENABLED.
 
 The three.js track (web/actors.js) implements the same states and numbers.
 """
@@ -130,6 +130,7 @@ class Player:
         self.anim.update(dt)
 
 class Dog:
+    FETCH_ENABLED = False   # keep greeting/following, temporarily lock ball chasing
     NOTICE_RADIUS = 6.0      # starts paying attention inside this distance
     GREET_DISTANCE = 1.5     # stops this close to the player and greets
     FOLLOW_DISTANCE = 2.4    # in FOLLOW, catches up when the player is farther than this
@@ -211,6 +212,8 @@ class Dog:
 
     def ball_thrown(self, ball, player_pos):
         """Observer callback: the player threw the ball."""
+        if not self.FETCH_ENABLED:
+            return
         near = np.linalg.norm((player_pos - self.inst.pos)[[0, 2]]) < self.LEAVE_RADIUS
         if near and self.state not in ("CHASE", "RETURN"):
             self.ball = ball
