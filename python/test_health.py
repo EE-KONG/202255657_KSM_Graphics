@@ -52,6 +52,7 @@ class HealthTests(unittest.TestCase):
         self.player.WALK *= 1.25
         self.player.look_at = np.ones(3)
         self.player.emote = 2
+        self.player.throw_cooldown = 1.5
         game.take_damage(100)
         self.assertTrue(game.game_over)
         self.assertIsNone(game.conversation)
@@ -75,6 +76,7 @@ class HealthTests(unittest.TestCase):
         self.assertAlmostEqual(self.player.WALK, Player.WALK * 1.25)
         self.assertIsNone(self.player.look_at)
         self.assertEqual(self.player.emote, 0)
+        self.assertEqual(self.player.throw_cooldown, 0)
 
 
 if __name__ == "__main__":

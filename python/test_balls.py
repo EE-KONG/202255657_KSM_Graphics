@@ -17,6 +17,8 @@ class BallTests(unittest.TestCase):
         animator.has.return_value = False
         self.game = Game.__new__(Game)
         self.game.player = Player(SimpleNamespace(pos=np.zeros(3), heading=0, animator=animator))
+        # Isolate projectile/capacity tests from the separately verified firing delay.
+        self.game.player.THROW_COOLDOWN = 0.0
         self.game.dog = Dog(SimpleNamespace(pos=np.array([1., 0., 0.]), heading=0,
                                              animator=Mock()), home=(1, 0, 0))
         self.game.ball_model = SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))
@@ -64,6 +66,20 @@ class BallTests(unittest.TestCase):
         self.assertIsNone(self.game.dog.ball)
         self.game.dog.update(0.1, self.game.player.pos)
         self.assertEqual(self.game.dog.state, "NOTICE")
+
+    def test_firing_delay_blocks_spending_and_spawning_until_one_and_a_half_seconds(self):
+        self.game.player.THROW_COOLDOWN = Player.THROW_COOLDOWN
+        self.assertEqual(Player.THROW_COOLDOWN, 1.5)
+        self.assertIsNotNone(self.game.throw())
+        self.assertIsNone(self.game.throw())
+        self.assertEqual(self.game.player.ammo, 14)
+        self.assertEqual(len(self.game.balls), 1)
+        self.game.update(1.49, np.zeros(3), False)
+        self.assertIsNone(self.game.throw())
+        self.game.update(.01, np.zeros(3), False)
+        self.assertIsNotNone(self.game.throw())
+        self.assertEqual(self.game.player.ammo, 13)
+        self.assertEqual(len(self.game.balls), 2)
 
     def test_dialogue_and_game_over_cannot_spawn_balls(self):
         self.game.conversation = object()

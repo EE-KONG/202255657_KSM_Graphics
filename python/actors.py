@@ -47,6 +47,7 @@ class Player:
     MAX_HP = 100
     MAX_AMMO = 15
     AMMO_RECHARGE_TIME = 5.0
+    THROW_COOLDOWN = 1.5
     WALK, SPRINT = 2.2, 5.0          # m/s
     TURN = 90.0                      # rad/s
     RADIUS = 0.35                    # m, for collision
@@ -57,6 +58,7 @@ class Player:
         self.hp = self.MAX_HP
         self.ammo = self.MAX_AMMO
         self.ammo_recharge_elapsed = 0.0
+        self.throw_cooldown = 0.0
         self.skill_levels = {"dash_upgrade": 0, "dog_bash_upgrade": 0}
         self.anim = inst.animator
         self.anim.play("idle")
@@ -82,6 +84,7 @@ class Player:
         self.hp = self.MAX_HP
         self.ammo = self.MAX_AMMO
         self.ammo_recharge_elapsed = 0.0
+        self.throw_cooldown = 0.0
         self.inst.pos[:] = position
         self.inst.heading = heading
         self.look_at = None
@@ -99,6 +102,10 @@ class Player:
             return False
         self.ammo -= 1
         return True
+
+    def update_throw_cooldown(self, dt):
+        if self.hp > 0:
+            self.throw_cooldown = max(0.0, self.throw_cooldown - max(0.0, dt))
 
     def recharge_ammo(self, dt):
         if self.hp <= 0:

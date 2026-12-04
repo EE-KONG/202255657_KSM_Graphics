@@ -344,8 +344,11 @@ class Game:
 
     def throw(self, direction=None):
         if not self.game_over and self.conversation is None:
+            if self.player.throw_cooldown > 1e-9:
+                return
             if not self.player.consume_ammo():
                 return
+            self.player.throw_cooldown = self.player.THROW_COOLDOWN
             ball = Ball(Instance(self.ball_model))
             ball.on_hit.append(lambda b, kind, v: self.sound.play(
                 "bounce" if kind == "ground" else "wall", b.pos, min(1.0, v / 5.0)))
@@ -381,6 +384,7 @@ class Game:
             self.walk_target = None
             return
         self.player.recharge_ammo(dt)
+        self.player.update_throw_cooldown(dt)
         self.combat.update_cooldowns(dt)
         before = self.player.pos.copy()
         self.player.colliders = list(self.scene.colliders) + [
