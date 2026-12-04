@@ -3,6 +3,7 @@
 Controls
   W A S D        move (relative to the camera)      Shift   sprint
   F              throw the ball                     E       wave
+  R              talk to the nearest available NPC
   Left click     select an object / walk to a spot on the ground or on the minimap
   Left drag      turn the camera                    Wheel   zoom
   B              show colliders                     F12     screenshot
@@ -31,17 +32,19 @@ from physics import Ball, mouse_ray, ray_aabb, ray_ground
 from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
-from shop import Shop
+from shop import ITEMS, Shop
 
 W, H = 1280, 720
 NPC_DIALOGUES = {
     "character-female-b": {
         "name": "SANG_IN_1",
         "message": "어서 오세요, 무엇을 도와드릴까요?",
+        "items": (ITEMS[0],),
     },
     "character-female-c": {
         "name": "SANG_IN_2",
         "message": "안녕하십니까? 최상의 서비스로 모셔 드립니다!",
+        "items": (ITEMS[1],),
     },
 }
 NPC_INTERACTION_DISTANCE = 5.0
@@ -96,7 +99,8 @@ class Game:
                        d["dog"].get("wanderRadius", 4.0), scene.colliders)
         self.ball = Ball(Instance(SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))))
         self.conversation = None
-        self.shop = Shop()
+        self.shops = {name: Shop(items=dialogue["items"])
+                      for name, dialogue in NPC_DIALOGUES.items()}
         self.shop_open = False
         # observers: the player waves back when greeted, the dog chases a thrown ball
         self.dog.on_greet.append(self.on_dog_greet)
@@ -133,7 +137,34 @@ class Game:
         if self.conversation is None:
             self.player.wave(toward=dog.pos.copy())
 
+    def nearby_npcs(self):
+        """Return interactable merchants, nearest first, using ground distance."""
+        candidates = []
+        for npc in self.scene.props:
+            if npc.name in NPC_DIALOGUES:
+                delta = npc.pos - self.player.pos
+                distance = float(np.hypot(delta[0], delta[2]))
+                if distance <= NPC_INTERACTION_DISTANCE:
+                    candidates.append((distance, npc))
+        return [npc for _, npc in sorted(candidates, key=lambda pair: pair[0])]
+
+    def interact(self):
+        if self.conversation is None:
+            nearby = self.nearby_npcs()
+            if nearby:
+                self.selected = nearby[0]
+                self.start_conversation(nearby[0])
+                self.sound.play("select")
+
+    @property
+    def shop(self):
+        return self.shops[self.conversation.name]
+
     def start_conversation(self, npc):
+        delta = npc.pos - self.player.pos
+        if (self.conversation is not None or npc.name not in NPC_DIALOGUES
+                or np.hypot(delta[0], delta[2]) > NPC_INTERACTION_DISTANCE):
+            return
         direction = npc.pos - self.player.pos
         if np.hypot(direction[0], direction[2]) > 1e-6:
             self.player.inst.heading = heading_of(direction)
@@ -194,7 +225,8 @@ class Game:
         else:
             is_npc = best is not None and best.name in NPC_DIALOGUES
             if is_npc:
-                distance = np.linalg.norm(best.pos - self.player.pos)
+                delta = best.pos - self.player.pos
+                distance = np.hypot(delta[0], delta[2])
                 if distance > NPC_INTERACTION_DISTANCE:
                     self.selected = None
                     return
@@ -261,6 +293,21 @@ class Game:
         self.minimap.draw(self)
         if self.conversation is not None:
             self.dialogue_panel.draw()
+        else:
+            labels = []
+            for index, npc in enumerate(self.nearby_npcs()):
+                _, hi = npc.aabb()
+                point = np.array([npc.pos[0], hi[1] + 0.3, npc.pos[2], 1.0])
+                clip = proj @ view @ point
+                if clip[3] <= 0:
+                    continue
+                ndc = clip[:3] / clip[3]
+                if np.all(np.abs(ndc) <= 1):
+                    x, y = (ndc[0] + 1) * W / 2, (1 - ndc[1]) * H / 2
+                    labels.append((NPC_DIALOGUES[npc.name]["name"], int(x), int(y), index == 0))
+            if labels:
+                self.dialogue_panel.show_nearby(labels)
+                self.dialogue_panel.draw()
 
 
 class Demo:
@@ -361,6 +408,8 @@ def main():
                     game.throw()
                 elif e.key == pygame.K_e and game.conversation is None:
                     game.player.wave()
+                elif e.key == pygame.K_r:
+                    game.interact()
                 elif e.key == pygame.K_m:
                     game.sound.toggle_mute()
                 elif e.key == pygame.K_F12:

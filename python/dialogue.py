@@ -16,7 +16,6 @@ from OpenGL.GL import (
 
 from camera import look_at
 from renderer import Program
-from shop import ITEMS
 
 
 def conversation_view(player, npc):
@@ -69,6 +68,26 @@ class DialoguePanel:
         self.hint_font = pygame.font.Font(font, 18)
         self.item_font = pygame.font.Font(font, 24)
         self.buttons = []
+        self._nearby_key = None
+
+    def show_nearby(self, labels):
+        key = tuple(labels)
+        if key == self._nearby_key:
+            return
+        self.buttons = []
+        surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        for name, x, y, nearest in labels:
+            text = self.name_font.render(name, True, (143, 219, 213))
+            hint = self.hint_font.render("[R] 대화 / 클릭" if nearest else "클릭으로 대화", True,
+                                         (245, 248, 250))
+            box = pygame.Rect(0, 0, max(text.get_width(), hint.get_width()) + 24, 64)
+            box.midbottom = (x, y)
+            box.clamp_ip(surface.get_rect())
+            pygame.draw.rect(surface, (22, 31, 43), box, border_radius=6)
+            surface.blit(text, text.get_rect(midtop=(box.centerx, box.top + 5)))
+            surface.blit(hint, hint.get_rect(midtop=(box.centerx, box.top + 35)))
+        self._upload(surface)
+        self._nearby_key = key
 
     def action_at(self, x, y):
         """Buttons and mouse input both use top-left screen coordinates."""
@@ -84,6 +103,7 @@ class DialoguePanel:
             self.buttons.append((rect, action))
 
     def show(self, name, message, shop=None):
+        self._nearby_key = None
         self.buttons = []
         surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
         left = self.MARGIN
@@ -103,11 +123,11 @@ class DialoguePanel:
             box = pygame.Rect((self.width - 1000) // 2, 72, 1000, 400)
             pygame.draw.rect(surface, (25, 95, 121), box)
             pygame.draw.rect(surface, (12, 39, 52), box, 3)
-            title = self.line_font.render("상점", True, (245, 248, 250))
+            title = self.line_font.render(f"{name} · 상점", True, (245, 248, 250))
             surface.blit(title, title.get_rect(midtop=(box.centerx, box.top + 18)))
             balance = self.item_font.render(f"소지금: {shop.gold} G", True, (255, 224, 133))
             surface.blit(balance, (box.left + 32, box.top + 66))
-            for index, item in enumerate(ITEMS):
+            for index, item in enumerate(shop.items):
                 y = box.top + 116 + index * 92
                 surface.blit(self.item_font.render(f"{item.name}  ·  {item.price} G", True,
                                                    (245, 248, 250)), (box.left + 32, y))
@@ -122,6 +142,9 @@ class DialoguePanel:
                                  (box.right - 32, y + 75), 2)
             self._button(surface, (box.right - 182, box.bottom - 62, 150, 40), "뒤로", "back")
 
+        self._upload(surface)
+
+    def _upload(self, surface):
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, self.texture)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, *surface.get_size(), 0,

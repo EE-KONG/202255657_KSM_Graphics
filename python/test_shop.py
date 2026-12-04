@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import numpy as np
 
 from actors import Player
-from main import Game
+from main import Game, NPC_DIALOGUES
 from shop import ITEMS, Shop
 
 
@@ -47,6 +47,13 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(Player.WALK, 2.2)
         self.assertFalse(Shop().owned)
 
+    def test_merchant_catalog_rejects_another_merchants_item(self):
+        shop = Shop(items=(ITEMS[0],))
+        shop.purchase("ball", self.player)
+        self.assertEqual(shop.gold, 200)
+        self.assertFalse(shop.owned)
+        self.assertEqual(self.player.THROW_SPEED, Player.THROW_SPEED)
+
 
 class ShopInteractionTests(unittest.TestCase):
     def setUp(self):
@@ -56,8 +63,12 @@ class ShopInteractionTests(unittest.TestCase):
                                            THROW_SPEED=Player.THROW_SPEED)
         self.game.dialogue_panel = Mock()
         self.game.sound = Mock()
-        self.game.shop = Shop()
+        self.game.shops = {name: Shop(items=dialogue["items"])
+                           for name, dialogue in NPC_DIALOGUES.items()}
+        self.game.conversation = None
         self.npc = SimpleNamespace(name="character-female-b", pos=np.array([1., 0., 0.]))
+        self.other_npc = SimpleNamespace(name="character-female-c", pos=np.array([3., 0., 0.]))
+        self.game.scene = SimpleNamespace(props=[self.other_npc, self.npc])
         self.game.start_conversation(self.npc)
 
     def click_action(self, action):
@@ -79,11 +90,47 @@ class ShopInteractionTests(unittest.TestCase):
         self.assertIs(self.game.conversation, self.npc)
         np.testing.assert_array_equal(self.game.move_input({}), np.zeros(3))
         self.click_action("shop")
-        self.click_action("buy:ball")
+        self.click_action("buy:shoes")
         self.game.close_conversation()
         self.game.start_conversation(self.npc)
         self.assertFalse(self.game.shop_open)
-        self.assertIn("ball", self.game.shop.owned)
+        self.assertIn("shoes", self.game.shop.owned)
+
+    def test_merchants_keep_separate_balance_catalog_and_purchase_history(self):
+        self.click_action("shop")
+        self.click_action("buy:shoes")
+        first_shop = self.game.shop
+        self.game.close_conversation()
+        self.game.start_conversation(self.other_npc)
+        self.assertIsNot(self.game.shop, first_shop)
+        self.assertEqual(self.game.shop.gold, 200)
+        self.assertFalse(self.game.shop.owned)
+        self.assertEqual([item.id for item in self.game.shop.items], ["ball"])
+        self.click_action("shop")
+        self.click_action("buy:ball")
+        self.assertEqual(first_shop.gold, 150)
+        self.assertEqual(first_shop.owned, {"shoes"})
+
+    def test_interact_chooses_nearest_and_ignores_input_during_dialogue(self):
+        self.game.close_conversation()
+        self.game.interact()
+        self.assertIs(self.game.conversation, self.npc)
+        self.game.player.pos[:] = self.other_npc.pos
+        self.game.interact()
+        self.assertIs(self.game.conversation, self.npc)
+
+    def test_interaction_range_and_distance_order(self):
+        self.game.close_conversation()
+        self.game.player.pos[:] = (8., 0., 0.)
+        self.assertEqual(self.game.nearby_npcs(), [self.other_npc])
+        self.game.interact()
+        self.assertIs(self.game.conversation, self.other_npc)
+        self.game.close_conversation()
+        self.game.player.pos[:] = (8.01, 0., 0.)
+        self.assertEqual(self.game.nearby_npcs(), [])
+        self.game.interact()
+        self.game.start_conversation(self.npc)
+        self.assertIsNone(self.game.conversation)
 
 
 if __name__ == "__main__":

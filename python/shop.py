@@ -18,12 +18,13 @@ ITEMS = (
 
 
 class Shop:
-    def __init__(self, gold=200):
+    def __init__(self, gold=200, items=ITEMS):
         self.gold = gold
+        self.items = tuple(items)
         self.owned = set()
 
     def purchase(self, item_id, player):
-        item = next((item for item in ITEMS if item.id == item_id), None)
+        item = next((item for item in self.items if item.id == item_id), None)
         if item is None:
             return "판매하지 않는 상품이에요."
         if item.id in self.owned:
