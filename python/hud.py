@@ -29,7 +29,7 @@ class StatusPanel(DialoguePanel):
         ammo_text = self.name_font.render(f"공  {ammo} / {max_ammo}", True,
                                           (255, 210, 122) if ammo == 0 else (143, 219, 213))
         surface.blit(ammo_text, (40, 103))
-        hint = "충전 완료" if ammo >= max_ammo else f"다음 충전까지 {seconds}초"
+        hint = "충전 완료" if ammo >= max_ammo else f"최대 충전까지 {seconds}초"
         surface.blit(self.hint_font.render(hint, True, (200, 208, 217)), (40, 139))
         if hp <= 0:
             box = pygame.Rect(0, 0, 520, 270)

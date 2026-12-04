@@ -45,8 +45,8 @@ def smoothstep(x):
 
 class Player:
     MAX_HP = 100
-    MAX_AMMO = 7
-    AMMO_RECHARGE_TIME = 10.0
+    MAX_AMMO = 15
+    AMMO_RECHARGE_TIME = 5.0
     WALK, SPRINT = 2.2, 5.0          # m/s
     TURN = 90.0                      # rad/s
     RADIUS = 0.35                    # m, for collision
@@ -106,14 +106,10 @@ class Player:
             self.ammo_recharge_elapsed = 0.0
             return
         self.ammo_recharge_elapsed += max(0.0, dt)
-        # Preserve partial progress when throwing again; recharge one ball per interval.
-        while self.ammo_recharge_elapsed + 1e-9 >= self.AMMO_RECHARGE_TIME:
-            self.ammo += 1
-            self.ammo_recharge_elapsed = max(0.0, self.ammo_recharge_elapsed - self.AMMO_RECHARGE_TIME)
-            if self.ammo >= self.MAX_AMMO:
-                self.ammo = self.MAX_AMMO
-                self.ammo_recharge_elapsed = 0.0
-                break
+        # Additional shots keep the timer; one completed interval refills the magazine.
+        if self.ammo_recharge_elapsed + 1e-9 >= self.AMMO_RECHARGE_TIME:
+            self.ammo = self.MAX_AMMO
+            self.ammo_recharge_elapsed = 0.0
 
     def _one_shot(self, clip, repeat=1):
         if self.anim.has(clip):

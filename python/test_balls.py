@@ -68,20 +68,20 @@ class BallTests(unittest.TestCase):
         self.game.player.take_damage(100)
         self.game.throw()
         self.assertEqual(self.game.balls, [])
-        self.assertEqual(self.game.player.ammo, 7)
+        self.assertEqual(self.game.player.ammo, 15)
 
-    def test_seven_shots_then_recharge_allows_another_throw(self):
-        for _ in range(7):
+    def test_fifteen_shots_then_five_seconds_refills_the_magazine(self):
+        for _ in range(15):
             self.assertIsNotNone(self.game.throw())
         self.assertEqual(self.game.player.ammo, 0)
         self.assertIsNone(self.game.throw())
-        self.assertEqual(len(self.game.balls), 7)
-        self.game.update(9.99, np.zeros(3), False)
+        self.assertEqual(len(self.game.balls), 15)
+        self.game.update(4.99, np.zeros(3), False)
         self.assertEqual(self.game.player.ammo, 0)
         self.game.update(0.01, np.zeros(3), False)
-        self.assertEqual(self.game.player.ammo, 1)
+        self.assertEqual(self.game.player.ammo, 15)
         self.assertIsNotNone(self.game.throw())
-        self.assertEqual(self.game.player.ammo, 0)
+        self.assertEqual(self.game.player.ammo, 14)
 
     def test_balls_expire_individually_after_three_seconds(self):
         first = self.game.throw()
@@ -105,37 +105,34 @@ class AmmoTests(unittest.TestCase):
 
     def test_partial_progress_survives_additional_shots(self):
         self.player.consume_ammo()
-        self.player.recharge_ammo(6)
+        self.player.recharge_ammo(3)
         self.player.consume_ammo()
-        self.assertEqual(self.player.ammo, 5)
-        self.assertEqual(self.player.ammo_recharge_remaining, 4)
-        self.player.recharge_ammo(4)
-        self.assertEqual(self.player.ammo, 6)
-        self.player.recharge_ammo(10)
-        self.assertEqual(self.player.ammo, 7)
+        self.assertEqual(self.player.ammo, 13)
+        self.assertEqual(self.player.ammo_recharge_remaining, 2)
+        self.player.recharge_ammo(2)
+        self.assertEqual(self.player.ammo, 15)
 
-    def test_full_magazine_does_not_bank_time_and_long_frame_recharges_in_order(self):
+    def test_full_magazine_does_not_bank_time_and_long_frame_refills_once(self):
         self.player.recharge_ammo(100)
-        for _ in range(7):
+        for _ in range(15):
             self.player.consume_ammo()
-        self.assertEqual(self.player.ammo_recharge_remaining, 10)
-        self.player.recharge_ammo(25)
-        self.assertEqual(self.player.ammo, 2)
         self.assertEqual(self.player.ammo_recharge_remaining, 5)
-        self.player.recharge_ammo(100)
-        self.assertEqual(self.player.ammo, 7)
+        self.player.recharge_ammo(25)
+        self.assertEqual(self.player.ammo, 15)
         self.assertEqual(self.player.ammo_recharge_elapsed, 0)
+        self.player.consume_ammo()
+        self.assertEqual(self.player.ammo_recharge_remaining, 5)
 
     def test_game_over_freezes_recharge_and_revive_refills_magazine(self):
         self.player.consume_ammo()
         self.player.recharge_ammo(4)
         self.player.take_damage(100)
         self.player.recharge_ammo(20)
-        self.assertEqual(self.player.ammo, 6)
+        self.assertEqual(self.player.ammo, 14)
         self.assertEqual(self.player.ammo_recharge_elapsed, 4)
         self.assertFalse(self.player.consume_ammo())
         self.player.revive([0, 0, 0], 0)
-        self.assertEqual(self.player.ammo, 7)
+        self.assertEqual(self.player.ammo, 15)
         self.assertEqual(self.player.ammo_recharge_elapsed, 0)
 
 
