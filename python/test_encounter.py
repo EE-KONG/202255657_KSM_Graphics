@@ -28,18 +28,18 @@ class EncounterTests(unittest.TestCase):
                                    lambda pos, boss, index: Mob(instance(pos), boss, index),
                                    random.Random(7))
 
-    def test_start_spawns_twenty_distinct_road_mobs_and_blocks_duplicate_start(self):
+    def test_start_spawns_ten_distinct_road_mobs_and_blocks_duplicate_start(self):
         self.assertTrue(self.encounter.start(self.player))
-        self.assertEqual(len(self.enemies), 20)
+        self.assertEqual(len(self.enemies), 10)
         self.assertTrue(all(e.hp == 100 and not e.boss for e in self.enemies))
-        self.assertEqual(len({tuple(e.pos) for e in self.enemies}), 20)
+        self.assertEqual(len({tuple(e.pos) for e in self.enemies}), 10)
         for enemy in self.enemies:
             self.assertTrue(any(np.array_equal(enemy.pos, p) for p in self.navigation.nodes.values()))
             self.assertGreaterEqual(np.linalg.norm(enemy.pos - self.player.pos), 5)
         self.assertFalse(self.encounter.start(self.player))
-        self.assertEqual(len(self.enemies), 20)
+        self.assertEqual(len(self.enemies), 10)
 
-    def test_boss_only_spawns_after_all_twenty_die_and_never_duplicates(self):
+    def test_boss_only_spawns_after_all_ten_die_and_never_duplicates(self):
         self.encounter.start(self.player)
         for enemy in self.enemies[:-1]:
             enemy.take_damage(100)
@@ -52,12 +52,12 @@ class EncounterTests(unittest.TestCase):
         self.assertEqual(len(bosses), 1)
         self.assertEqual(bosses[0].hp, 1000)
         self.encounter.update(0.01, self.player, Mock())
-        self.assertEqual(len(self.enemies), 21)
+        self.assertEqual(len(self.enemies), 11)
         bosses[0].take_damage(1000)
         self.encounter.update(0.01, self.player, Mock())
         self.assertEqual(self.encounter.stage, "CLEARED")
         self.assertTrue(self.encounter.start(self.player))
-        self.assertEqual(len(self.enemies), 20)
+        self.assertEqual(len(self.enemies), 10)
 
     def test_dead_mobs_never_revive_and_reset_preserves_shared_list(self):
         self.encounter.start(self.player)
@@ -67,7 +67,7 @@ class EncounterTests(unittest.TestCase):
         self.assertEqual(enemy.hp, 0)
         shared = self.enemies
         removed = self.encounter.reset()
-        self.assertEqual(len(removed), 20)
+        self.assertEqual(len(removed), 10)
         self.assertIs(shared, self.enemies)
         self.assertEqual(self.enemies, [])
         self.assertEqual(self.encounter.stage, "IDLE")
