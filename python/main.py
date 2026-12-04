@@ -31,16 +31,17 @@ from physics import Ball, mouse_ray, ray_aabb, ray_ground
 from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
+from shop import Shop
 
 W, H = 1280, 720
 NPC_DIALOGUES = {
     "character-female-b": {
-        "name": "김영희",
-        "message": "안녕! 나는 김영희야. 같이 마을을 둘러볼래?",
+        "name": "SANG_IN_1",
+        "message": "어서 오세요, 무엇을 도와드릴까요?",
     },
     "character-female-c": {
-        "name": "최소화",
-        "message": "반가워! 나는 최소화야. 오늘 날씨 참 좋지?",
+        "name": "SANG_IN_2",
+        "message": "안녕하십니까? 최상의 서비스로 모셔 드립니다!",
     },
 }
 NPC_INTERACTION_DISTANCE = 5.0
@@ -95,6 +96,8 @@ class Game:
                        d["dog"].get("wanderRadius", 4.0), scene.colliders)
         self.ball = Ball(Instance(SphereModel(Ball.RADIUS, (0.85, 0.08, 0.06))))
         self.conversation = None
+        self.shop = Shop()
+        self.shop_open = False
         # observers: the player waves back when greeted, the dog chases a thrown ball
         self.dog.on_greet.append(self.on_dog_greet)
         self.player.on_throw.append(lambda pl: self.dog.ball_thrown(self.ball, pl.pos))
@@ -131,7 +134,6 @@ class Game:
             self.player.wave(toward=dog.pos.copy())
 
     def start_conversation(self, npc):
-        dialogue = NPC_DIALOGUES[npc.name]
         direction = npc.pos - self.player.pos
         if np.hypot(direction[0], direction[2]) > 1e-6:
             self.player.inst.heading = heading_of(direction)
@@ -139,18 +141,37 @@ class Game:
         self.player.look_at = None
         self.player.emote = 0.0
         self.walk_target = None
-        self.dialogue_panel.show(dialogue["name"], dialogue["message"])
         self.conversation = npc
+        self.shop_open = False
+        self.refresh_dialogue()
+
+    def refresh_dialogue(self, message=None):
+        dialogue = NPC_DIALOGUES[self.conversation.name]
+        self.dialogue_panel.show(dialogue["name"], message or dialogue["message"],
+                                 self.shop if self.shop_open else None)
 
     def close_conversation(self):
         self.conversation = None
+        self.shop_open = False
         self.selected = None
 
     # -- input -------------------------------------------------------------
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
         if self.conversation is not None:
-            self.close_conversation()
+            action = self.dialogue_panel.action_at(mx, my)
+            if action == "close":
+                self.close_conversation()
+            elif action == "shop":
+                self.shop_open = True
+                self.refresh_dialogue()
+            elif action == "back":
+                self.shop_open = False
+                self.refresh_dialogue()
+            elif action is not None and action.startswith("buy:") and self.shop_open:
+                self.refresh_dialogue(self.shop.purchase(action[4:], self.player))
+            if action is not None:
+                self.sound.play("select")
             return
         if self.minimap.contains(mx, my):             # a click on the minimap: walk there
             self.walk_target = self.minimap.to_world(mx, my)

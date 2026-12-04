@@ -16,6 +16,7 @@ from OpenGL.GL import (
 
 from camera import look_at
 from renderer import Program
+from shop import ITEMS
 
 
 def conversation_view(player, npc):
@@ -52,7 +53,10 @@ class DialoguePanel:
             in vec2 uv;
             uniform sampler2D panel;
             out vec4 color;
-            void main() { color = texture(panel, uv); }""",
+            void main() {
+                color = texture(panel, uv);
+                if (color.a < 0.5) discard;
+            }""",
         )
         self.vao = glGenVertexArrays(1)
         self.texture = glGenTextures(1)
@@ -63,15 +67,60 @@ class DialoguePanel:
         self.name_font = pygame.font.Font(font, 23)
         self.line_font = pygame.font.Font(font, 31)
         self.hint_font = pygame.font.Font(font, 18)
+        self.item_font = pygame.font.Font(font, 24)
+        self.buttons = []
 
-    def show(self, name, message):
-        surface = pygame.Surface((self.width - 2 * self.MARGIN, self.HEIGHT))
-        surface.fill((22, 31, 43))
-        pygame.draw.rect(surface, (70, 92, 111), surface.get_rect(), 2)
-        surface.blit(self.name_font.render(name, True, (143, 219, 213)), (24, 15))
-        surface.blit(self.line_font.render(message, True, (245, 248, 250)), (24, 49))
-        hint = self.hint_font.render("클릭 / Esc로 닫기", True, (200, 208, 217))
-        surface.blit(hint, (surface.get_width() - hint.get_width() - 24, 103))
+    def action_at(self, x, y):
+        """Buttons and mouse input both use top-left screen coordinates."""
+        return next((action for rect, action in self.buttons if rect.collidepoint(x, y)), None)
+
+    def _button(self, surface, rect, label, action, enabled=True):
+        rect = pygame.Rect(rect)
+        pygame.draw.rect(surface, (24, 103, 133) if enabled else (64, 77, 86), rect)
+        pygame.draw.rect(surface, (12, 39, 52), rect, 2)
+        text = self.hint_font.render(label, True, (245, 248, 250) if enabled else (160, 170, 177))
+        surface.blit(text, text.get_rect(center=rect.center))
+        if enabled:
+            self.buttons.append((rect, action))
+
+    def show(self, name, message, shop=None):
+        self.buttons = []
+        surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        left = self.MARGIN
+        top = self.height - self.MARGIN - self.HEIGHT
+        panel = pygame.Rect(left, top, self.width - 2 * left, self.HEIGHT)
+        pygame.draw.rect(surface, (22, 31, 43), panel)
+        pygame.draw.rect(surface, (70, 92, 111), panel, 2)
+        surface.blit(self.name_font.render(name, True, (143, 219, 213)), (left + 24, top + 15))
+        surface.blit(self.line_font.render(message, True, (245, 248, 250)), (left + 24, top + 49))
+        hint = self.hint_font.render("Esc로 닫기", True, (200, 208, 217))
+        surface.blit(hint, (panel.right - hint.get_width() - 24, top + 108))
+
+        if shop is None:
+            self._button(surface, (panel.right - 190, top - 112, 190, 44), "상점 이용", "shop")
+            self._button(surface, (panel.right - 190, top - 58, 190, 44), "관심 없어요", "close")
+        else:
+            box = pygame.Rect((self.width - 1000) // 2, 72, 1000, 400)
+            pygame.draw.rect(surface, (25, 95, 121), box)
+            pygame.draw.rect(surface, (12, 39, 52), box, 3)
+            title = self.line_font.render("상점", True, (245, 248, 250))
+            surface.blit(title, title.get_rect(midtop=(box.centerx, box.top + 18)))
+            balance = self.item_font.render(f"소지금: {shop.gold} G", True, (255, 224, 133))
+            surface.blit(balance, (box.left + 32, box.top + 66))
+            for index, item in enumerate(ITEMS):
+                y = box.top + 116 + index * 92
+                surface.blit(self.item_font.render(f"{item.name}  ·  {item.price} G", True,
+                                                   (245, 248, 250)), (box.left + 32, y))
+                surface.blit(self.hint_font.render(item.description, True, (205, 230, 238)),
+                             (box.left + 32, y + 34))
+                owned = item.id in shop.owned
+                affordable = shop.gold >= item.price
+                label = "구매 완료" if owned else "구매" if affordable else "잔액 부족"
+                self._button(surface, (box.right - 150, y + 4, 118, 42), label,
+                             f"buy:{item.id}", not owned and affordable)
+                pygame.draw.line(surface, (199, 224, 233), (box.left + 32, y + 75),
+                                 (box.right - 32, y + 75), 2)
+            self._button(surface, (box.right - 182, box.bottom - 62, 150, 40), "뒤로", "back")
 
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, self.texture)
@@ -81,7 +130,7 @@ class DialoguePanel:
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
 
     def draw(self):
-        glViewport(self.MARGIN, self.MARGIN, self.width - 2 * self.MARGIN, self.HEIGHT)
+        glViewport(0, 0, self.width, self.height)
         glDisable(GL_DEPTH_TEST)
         glDisable(GL_CULL_FACE)
         glUseProgram(self.program.id)
