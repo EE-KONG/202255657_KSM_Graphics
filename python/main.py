@@ -2,7 +2,8 @@
 
 Controls
   W A S D        move (relative to the camera)      Shift   sprint
-  F              throw the ball                     E       wave
+  F              throw the ball                     Q       dash
+  E              dog body bash (nearest enemy within range)
   R              talk to the nearest available NPC
   H              take 25 damage (HP testing)
   Left click     select an object / walk to a spot on the ground or on the minimap
@@ -35,6 +36,7 @@ from renderer import Renderer
 from scene import Instance, Scene, SphereModel
 from sound import Sound
 from shop import ITEMS, SKILL_ITEMS, Shop
+from skills import Combat, Enemy
 
 W, H = 1280, 720
 NPC_DIALOGUES = {
@@ -45,7 +47,7 @@ NPC_DIALOGUES = {
     },
     "character-female-c": {
         "name": "SANG_IN_2",
-        "message": "돌진과 강아지 몸통박치기 강화를 준비하고 있어요.",
+        "message": "돌진과 강아지 몸통박치기를 강화해 드려요.",
         "items": SKILL_ITEMS,
     },
 }
@@ -105,6 +107,11 @@ class Game:
         self.shops = {name: Shop(items=dialogue["items"])
                       for name, dialogue in NPC_DIALOGUES.items()}
         self.shop_open = False
+        self.enemies = [Enemy(scene.make(desc), desc.get("hp", 100), desc.get("name", "훈련용 적"))
+                        for desc in d.get("enemies", [])]
+        self.combat = Combat(self.player, self.dog, self.enemies, scene.colliders,
+                             [inst for inst in scene.props if inst.name in NPC_DIALOGUES],
+                             on_defeat=self.on_enemy_defeated)
         # observers: the player waves back when greeted
         self.dog.on_greet.append(self.on_dog_greet)
         # sound effects are observers too: they react to the same events
@@ -113,11 +120,12 @@ class Game:
         self.player.on_throw.append(lambda pl: snd.play("throw", pl.pos + (0, 1.2, 0)))
         self.dog.on_bark.append(lambda dg: snd.play("bark", dg.pos + (0, 0.5, 0)))
 
-        self.everything = [scene.ground] + scene.props + [self.player.inst, self.dog.inst]
+        self.everything = ([scene.ground] + scene.props + [self.player.inst, self.dog.inst]
+                           + [enemy.inst for enemy in self.enemies])
         for inst in self.everything:
             self.renderer.upload(inst.model)
         self.renderer.upload(self.ball_model)
-        self.pickable = scene.props + [self.dog.inst]
+        self.pickable = scene.props + [self.dog.inst] + [enemy.inst for enemy in self.enemies]
         self.npc_animators = [
             inst.animator for inst in scene.props
             if inst.name in NPC_DIALOGUES and inst.animator is not None
@@ -142,11 +150,26 @@ class Game:
     def refresh_status(self):
         self.status_panel.show_status(self.player.hp, self.player.MAX_HP,
                                       self.player.ammo, self.player.MAX_AMMO,
-                                      self.player.ammo_recharge_remaining)
+                                      self.player.ammo_recharge_remaining,
+                                      tuple(self.player.skill_levels.values()),
+                                      self.combat.dashing, self.combat.target is not None)
+
+    def on_enemy_defeated(self, enemy):
+        # Training rewards fund the otherwise separate skill merchant account.
+        self.shops["character-female-c"].gold += 100
+
+    def cast_skill(self, key):
+        if self.game_over or self.conversation is not None:
+            return False
+        used = self.combat.cast_dash() if key == "q" else self.combat.cast_dog()
+        if used:
+            self.walk_target = None
+        return used
 
     def take_damage(self, amount):
         self.player.take_damage(amount)
         if self.game_over:
+            self.combat.cancel()
             self.close_conversation()
             self.walk_target = None
         self.refresh_status()
@@ -156,6 +179,7 @@ class Game:
             return
         spawn = self.scene.data["player"]
         self.player.revive(spawn["pos"], math.radians(spawn.get("rotY", 0)))
+        self.combat.cancel()
         self.close_conversation()
         self.walk_target = None
         self.stuck = 0.0
@@ -163,7 +187,7 @@ class Game:
         self.refresh_status()
 
     def on_dog_greet(self, dog):
-        if not self.game_over and self.conversation is None:
+        if not self.game_over and self.conversation is None and not self.combat.dashing:
             self.player.wave(toward=dog.pos.copy())
 
     def nearby_npcs(self):
@@ -201,6 +225,7 @@ class Game:
         self.player.look_at = None
         self.player.emote = 0.0
         self.walk_target = None
+        self.combat.cancel()
         self.conversation = npc
         self.shop_open = False
         self.refresh_dialogue()
@@ -305,12 +330,19 @@ class Game:
     # -- frame -------------------------------------------------------------
     def update(self, dt, move, sprint):
         if self.game_over:
+            self.combat.cancel()
             self.close_conversation()
             self.walk_target = None
             return
         self.player.recharge_ammo(dt)
+        for enemy in self.enemies:
+            enemy.update(dt)
         before = self.player.pos.copy()
-        self.player.update(dt, move, sprint)
+        self.player.colliders = list(self.scene.colliders) + [
+            ("circle", enemy.pos[[0, 2]], enemy.RADIUS, 2.0)
+            for enemy in self.enemies if enemy.hp > 0]
+        if self.conversation is not None or not self.combat.update_player(dt):
+            self.player.update(dt, move, sprint)
         if self.walk_target is not None:              # blocked by a wall for a while: give up
             moved = np.linalg.norm((self.player.pos - before)[[0, 2]])
             self.stuck = self.stuck + dt if moved < 0.3 * Player.WALK * dt else 0.0
@@ -318,7 +350,18 @@ class Game:
                 self.walk_target = None
         for animator in self.npc_animators:
             animator.update(dt)
-        self.dog.update(dt, self.player.pos)
+        if self.conversation is not None or not self.combat.update_dog(dt):
+            self.dog.update(dt, self.player.pos)
+        for enemy in self.enemies:
+            shown = enemy.inst in self.everything
+            if enemy.hp <= 0 and shown:
+                self.everything.remove(enemy.inst)
+                self.pickable.remove(enemy.inst)
+                if self.selected is enemy.inst:
+                    self.selected = None
+            elif enemy.hp > 0 and not shown:
+                self.everything.append(enemy.inst)
+                self.pickable.append(enemy.inst)
         for ball in self.balls:
             ball.update(dt, self.scene.colliders)
         expired = {ball.inst for ball in self.balls if ball.expired}
@@ -348,11 +391,18 @@ class Game:
             p = self.walk_target
             self.renderer.draw_boxes([(p - (0.25, 0, 0.25), p + (0.25, 0.05, 0.25))], view, proj, (0.2, 1.0, 0.4))
         self.minimap.draw(self)
+        self.refresh_status()
+        if not self.game_over and self.conversation is None:
+            self.status_panel.draw()
         if self.conversation is not None:
             self.dialogue_panel.draw()
         elif not self.game_over:
             labels = []
-            for index, npc in enumerate(self.nearby_npcs()):
+            targets = [(npc, NPC_DIALOGUES[npc.name]["name"], index == 0, None)
+                       for index, npc in enumerate(self.nearby_npcs())]
+            targets += [(enemy.inst, enemy.name, False, f"HP {enemy.hp} / {enemy.max_hp}")
+                        for enemy in self.enemies if enemy.hp > 0]
+            for npc, name, nearest, hint in targets:
                 _, hi = npc.aabb()
                 point = np.array([npc.pos[0], hi[1] + 0.3, npc.pos[2], 1.0])
                 clip = proj @ view @ point
@@ -361,12 +411,13 @@ class Game:
                 ndc = clip[:3] / clip[3]
                 if np.all(np.abs(ndc) <= 1):
                     x, y = (ndc[0] + 1) * W / 2, (1 - ndc[1]) * H / 2
-                    labels.append((NPC_DIALOGUES[npc.name]["name"], int(x), int(y), index == 0))
+                    label = (name, int(x), int(y), nearest)
+                    labels.append(label if hint is None else (*label, hint))
             if labels:
                 self.dialogue_panel.show_nearby(labels)
                 self.dialogue_panel.draw()
-        self.refresh_status()
-        self.status_panel.draw()
+        if self.game_over:
+            self.status_panel.draw()
 
 
 class Demo:
@@ -467,8 +518,10 @@ def main():
                     game.show_boxes = not game.show_boxes
                 elif e.key == pygame.K_f and game.conversation is None:
                     game.throw()
-                elif e.key == pygame.K_e and game.conversation is None:
-                    game.player.wave()
+                elif e.key == pygame.K_q:
+                    game.cast_skill("q")
+                elif e.key == pygame.K_e:
+                    game.cast_skill("e")
                 elif e.key == pygame.K_r:
                     game.interact()
                 elif e.key == pygame.K_h:

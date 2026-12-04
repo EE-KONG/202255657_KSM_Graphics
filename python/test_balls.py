@@ -8,6 +8,7 @@ from actors import Dog, Player
 from main import Game
 from physics import Ball
 from scene import SphereModel
+from skills import Combat
 
 
 class BallTests(unittest.TestCase):
@@ -25,6 +26,8 @@ class BallTests(unittest.TestCase):
         self.game.walk_target = None
         self.game.npc_animators = []
         self.game.scene = SimpleNamespace(colliders=[])
+        self.game.enemies = []
+        self.game.combat = Combat(self.game.player, self.game.dog, [])
         self.game.sound = Mock()
         self.game.cam = Mock()
         self.game.cam.forward_xz.return_value = np.array([0., 0., 1.])

@@ -15,6 +15,7 @@ class ShopTests(unittest.TestCase):
     def setUp(self):
         self.shop = Shop()
         self.player = SimpleNamespace(WALK=Player.WALK, SPRINT=Player.SPRINT,
+                                      skill_levels={"dash_upgrade": 0, "dog_bash_upgrade": 0},
                                       THROW_SPEED=Player.THROW_SPEED)
 
     def test_purchase_applies_both_effects_and_deducts_prices(self):
@@ -54,14 +55,26 @@ class ShopTests(unittest.TestCase):
         self.assertFalse(shop.owned)
         self.assertEqual(self.player.THROW_SPEED, Player.THROW_SPEED)
 
-    def test_future_skill_upgrades_cannot_charge_or_claim_an_effect(self):
-        shop = Shop(items=SKILL_ITEMS)
-        before = vars(self.player).copy()
+    def test_skills_cost_100_more_each_level_and_stop_at_ten(self):
+        shop = Shop(gold=12000, items=SKILL_ITEMS)
         for item in SKILL_ITEMS:
-            self.assertIn("스킬 구현 후", shop.purchase(item.id, self.player))
-        self.assertEqual(shop.gold, 200)
-        self.assertFalse(shop.owned)
-        self.assertEqual(vars(self.player), before)
+            for level in range(10):
+                self.assertEqual(shop.price(item), (level + 1) * 100)
+                shop.purchase(item.id, self.player)
+                self.assertEqual(self.player.skill_levels[item.id], level + 1)
+            balance = shop.gold
+            self.assertIn("최대", shop.purchase(item.id, self.player))
+            self.assertEqual(shop.gold, balance)
+        self.assertEqual(shop.gold, 1000)
+
+    def test_insufficient_skill_funds_preserve_both_levels_and_balance(self):
+        shop = Shop(items=SKILL_ITEMS)
+        shop.purchase("dash_upgrade", self.player)
+        shop.purchase("dash_upgrade", self.player)
+        self.assertEqual(shop.gold, 100)
+        self.assertEqual(shop.levels["dash_upgrade"], 1)
+        self.assertEqual(self.player.skill_levels["dash_upgrade"], 1)
+        self.assertEqual(self.player.skill_levels["dog_bash_upgrade"], 0)
 
 
 class ShopInteractionTests(unittest.TestCase):
@@ -69,10 +82,12 @@ class ShopInteractionTests(unittest.TestCase):
         self.game = Game.__new__(Game)
         self.game.player = SimpleNamespace(pos=np.zeros(3), inst=SimpleNamespace(heading=0),
                                            hp=100,
+                                           skill_levels={"dash_upgrade": 0, "dog_bash_upgrade": 0},
                                            WALK=Player.WALK, SPRINT=Player.SPRINT,
                                            THROW_SPEED=Player.THROW_SPEED)
         self.game.dialogue_panel = Mock()
         self.game.sound = Mock()
+        self.game.combat = Mock()
         self.game.shops = {name: Shop(items=dialogue["items"])
                            for name, dialogue in NPC_DIALOGUES.items()}
         self.game.conversation = None
@@ -121,8 +136,8 @@ class ShopInteractionTests(unittest.TestCase):
                          ["dash_upgrade", "dog_bash_upgrade"])
         self.click_action("shop")
         self.click_action("buy:dash_upgrade")
-        self.assertEqual(self.game.shop.gold, 200)
-        self.assertFalse(self.game.shop.owned)
+        self.assertEqual(self.game.shop.gold, 100)
+        self.assertEqual(self.game.shop.levels["dash_upgrade"], 1)
         self.assertEqual(first_shop.gold, 70)
         self.assertEqual(first_shop.owned, {"shoes", "ball"})
 

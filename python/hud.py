@@ -12,14 +12,15 @@ class StatusPanel(DialoguePanel):
         super().__init__(width, height)
         self._status_key = None
 
-    def show_status(self, hp, max_hp, ammo, max_ammo, recharge_remaining):
+    def show_status(self, hp, max_hp, ammo, max_ammo, recharge_remaining,
+                    skill_levels=(0, 0), dashing=False, dog_attacking=False):
         seconds = max(0, math.ceil(recharge_remaining - 1e-9))
-        key = (hp, max_hp, ammo, max_ammo, seconds)
+        key = (hp, max_hp, ammo, max_ammo, seconds, skill_levels, dashing, dog_attacking)
         if key == self._status_key:
             return
         self.buttons = []
         surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        pygame.draw.rect(surface, (22, 31, 43), (24, 24, 300, 150), border_radius=8)
+        pygame.draw.rect(surface, (22, 31, 43), (24, 24, 320, 216), border_radius=8)
         text = self.name_font.render(f"HP  {hp:g} / {max_hp:g}", True, (245, 248, 250))
         surface.blit(text, (40, 34))
         pygame.draw.rect(surface, (65, 43, 51), (40, 76, 268, 18), border_radius=4)
@@ -31,6 +32,9 @@ class StatusPanel(DialoguePanel):
         surface.blit(ammo_text, (40, 103))
         hint = "충전 완료" if ammo >= max_ammo else f"최대 충전까지 {seconds}초"
         surface.blit(self.hint_font.render(hint, True, (200, 208, 217)), (40, 139))
+        for index, (name, active) in enumerate((("[Q] 돌진", dashing), ("[E] 몸통박치기", dog_attacking))):
+            text = f"{name} Lv.{skill_levels[index]}" + (" · 사용 중" if active else "")
+            surface.blit(self.hint_font.render(text, True, (143, 219, 213)), (40, 173 + index * 27))
         if hp <= 0:
             box = pygame.Rect(0, 0, 520, 270)
             box.center = (self.width // 2, self.height // 2)

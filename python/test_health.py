@@ -41,6 +41,9 @@ class HealthTests(unittest.TestCase):
         game.status_panel = Mock()
         game.scene = SimpleNamespace(data={"player": {"pos": [2, 0, 6], "rotY": 90}})
         game.cam = Mock()
+        game.combat = Mock()
+        game.combat.dashing = False
+        game.combat.target = None
         game.dog = Mock()
         ball = Mock()
         game.balls = [ball]

@@ -57,6 +57,7 @@ class Player:
         self.hp = self.MAX_HP
         self.ammo = self.MAX_AMMO
         self.ammo_recharge_elapsed = 0.0
+        self.skill_levels = {"dash_upgrade": 0, "dog_bash_upgrade": 0}
         self.anim = inst.animator
         self.anim.play("idle")
         self.colliders = colliders

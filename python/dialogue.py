@@ -16,6 +16,7 @@ from OpenGL.GL import (
 
 from camera import look_at
 from renderer import Program
+from skills import skill_description
 
 
 def conversation_view(player, npc):
@@ -76,9 +77,10 @@ class DialoguePanel:
             return
         self.buttons = []
         surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        for name, x, y, nearest in labels:
+        for name, x, y, nearest, *extra in labels:
             text = self.name_font.render(name, True, (143, 219, 213))
-            hint = self.hint_font.render("[R] 대화 / 클릭" if nearest else "클릭으로 대화", True,
+            hint_text = extra[0] if extra else "[R] 대화 / 클릭" if nearest else "클릭으로 대화"
+            hint = self.hint_font.render(hint_text, True,
                                          (245, 248, 250))
             box = pygame.Rect(0, 0, max(text.get_width(), hint.get_width()) + 24, 64)
             box.midbottom = (x, y)
@@ -129,15 +131,24 @@ class DialoguePanel:
             surface.blit(balance, (box.left + 32, box.top + 66))
             for index, item in enumerate(shop.items):
                 y = box.top + 116 + index * 92
-                item_label = f"{item.name}  ·  {item.price} G" if item.available else item.name
+                level = shop.levels.get(item.id, 0)
+                maxed = item.max_level > 1 and level >= item.max_level
+                price = shop.price(item)
+                item_label = f"{item.name}  ·  {price} G" if item.available else item.name
+                description = item.description
+                if item.max_level > 1:
+                    item_label = f"{item.name}  Lv.{level}/{item.max_level}"
+                    if not maxed:
+                        item_label += f"  ·  {price} G"
+                    description = skill_description(item.id, level)
                 surface.blit(self.item_font.render(item_label, True,
                                                    (245, 248, 250)), (box.left + 32, y))
-                surface.blit(self.hint_font.render(item.description, True, (205, 230, 238)),
+                surface.blit(self.hint_font.render(description, True, (205, 230, 238)),
                              (box.left + 32, y + 34))
-                owned = item.id in shop.owned
-                affordable = shop.gold >= item.price
-                label = ("준비 중" if not item.available else "구매 완료" if owned
-                         else "구매" if affordable else "잔액 부족")
+                owned = maxed if item.max_level > 1 else item.id in shop.owned
+                affordable = shop.gold >= price
+                label = ("준비 중" if not item.available else "최대 강화" if maxed else "구매 완료" if owned
+                         else ("강화" if item.max_level > 1 else "구매") if affordable else "잔액 부족")
                 self._button(surface, (box.right - 150, y + 4, 118, 42), label,
                              f"buy:{item.id}", item.available and not owned and affordable)
                 pygame.draw.line(surface, (199, 224, 233), (box.left + 32, y + 75),

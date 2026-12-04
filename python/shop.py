@@ -1,6 +1,7 @@
 """Shop catalog and session-local purchases, independent of rendering."""
 
 from dataclasses import dataclass
+from skills import MAX_SKILL_LEVEL
 
 
 @dataclass(frozen=True)
@@ -10,6 +11,7 @@ class Item:
     description: str
     price: int
     available: bool = True
+    max_level: int = 1
 
 
 ITEMS = (
@@ -18,9 +20,9 @@ ITEMS = (
 )
 
 SKILL_ITEMS = (
-    Item("dash_upgrade", "돌진 강화", "돌진 스킬 강화 · 스킬 구현 예정", 100, available=False),
+    Item("dash_upgrade", "돌진 강화", "돌진 거리 / 피해 증가", 100, max_level=MAX_SKILL_LEVEL),
     Item("dog_bash_upgrade", "강아지 몸통박치기 강화",
-         "강아지 몸통박치기 스킬 강화 · 스킬 구현 예정", 120, available=False),
+         "인식 사거리 / 피해 증가", 100, max_level=MAX_SKILL_LEVEL),
 )
 
 
@@ -29,6 +31,10 @@ class Shop:
         self.gold = gold
         self.items = tuple(items)
         self.owned = set()
+        self.levels = {}
+
+    def price(self, item):
+        return item.price * (self.levels.get(item.id, 0) + 1) if item.max_level > 1 else item.price
 
     def purchase(self, item_id, player):
         item = next((item for item in self.items if item.id == item_id), None)
@@ -36,16 +42,25 @@ class Shop:
             return "판매하지 않는 상품이에요."
         if not item.available:
             return "스킬 구현 후 구매할 수 있어요."
-        if item.id in self.owned:
+        level = self.levels.get(item.id, 0)
+        if item.max_level > 1 and level >= item.max_level:
+            return "최대 강화 단계예요."
+        if item.max_level == 1 and item.id in self.owned:
             return "이미 구매한 상품이에요."
-        if self.gold < item.price:
+        price = self.price(item)
+        if self.gold < price:
             return "소지금이 부족해요."
-        if item.id == "shoes":
+        if item.max_level > 1:
+            self.levels[item.id] = level + 1
+            player.skill_levels[item.id] = level + 1
+        elif item.id == "shoes":
             player.WALK *= 1.25
             player.SPRINT *= 1.25
         elif item.id == "ball":
             speed, height = player.THROW_SPEED
             player.THROW_SPEED = (speed * 1.4, height)
-        self.gold -= item.price
+        self.gold -= price
         self.owned.add(item.id)
+        if item.max_level > 1:
+            return f"{item.name} {level + 1}/{item.max_level}단계 완료!"
         return f"{item.name} 구매 완료! 효과가 적용됐어요."

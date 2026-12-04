@@ -1,4 +1,8 @@
 {
+ "enemies": [
+  {"model": "mini-characters/character-knight.glb", "pos": [-2, 0, 10], "rotY": 180, "hp": 100, "name": "훈련용 적 1"},
+  {"model": "mini-characters/character-knight.glb", "pos": [2, 0, 12], "rotY": 180, "hp": 100, "name": "훈련용 적 2"}
+ ],
  "kitScale": {
   "mini-characters": 2.2,
   "cube-pets": 0.55,
