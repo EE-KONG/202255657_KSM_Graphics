@@ -69,6 +69,21 @@ class BallTests(unittest.TestCase):
         self.game.throw()
         self.assertEqual(self.game.balls, [])
 
+    def test_balls_expire_individually_after_seven_and_a_half_seconds(self):
+        first = self.game.throw()
+        self.game.update(7.0, np.zeros(3), False)
+        second = self.game.throw()
+        self.game.update(0.49, np.zeros(3), False)
+        self.assertIn(first, self.game.balls)
+        self.game.update(0.01, np.zeros(3), False)
+        self.assertNotIn(first, self.game.balls)
+        self.assertNotIn(first.inst, self.game.everything)
+        self.assertIn(second, self.game.balls)
+        self.assertIn(second.inst, self.game.everything)
+        self.game.update(7.0, np.zeros(3), False)
+        self.assertEqual(self.game.balls, [])
+        self.assertEqual(self.game.everything, [])
+
 
 if __name__ == "__main__":
     unittest.main()

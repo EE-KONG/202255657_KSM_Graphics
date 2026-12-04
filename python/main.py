@@ -313,6 +313,13 @@ class Game:
         self.dog.update(dt, self.player.pos)
         for ball in self.balls:
             ball.update(dt, self.scene.colliders)
+        expired = {ball.inst for ball in self.balls if ball.expired}
+        if expired:
+            self.balls[:] = [ball for ball in self.balls if not ball.expired]
+            self.everything[:] = [inst for inst in self.everything if inst not in expired]
+            if self.dog.ball is not None and self.dog.ball.inst in expired:
+                self.dog.ball = None
+                self.dog.set_state("FOLLOW")
         self.cam.follow(self.player.pos, dt)
         # third-person games put the ears on the character and turn them with the camera
         f = self.cam.forward_xz()

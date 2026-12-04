@@ -59,6 +59,7 @@ def push_out(pos, radius, colliders):
 
 
 class Ball:
+    LIFETIME = 7.5          # seconds of active gameplay after being thrown
     RADIUS = 0.18            # m
     GRAVITY = 9.8            # m/s^2
     BOUNCE = 0.55            # restitution on the ground
@@ -69,6 +70,7 @@ class Ball:
         self.inst = inst         # the sphere instance that gets drawn
         self.vel = np.zeros(3)
         self.held = True         # in someone's hand or mouth: physics off
+        self.age = 0.0
         self.on_hit = []         # observers: f(ball, kind, speed), kind is "ground" or "wall"
         self.inst.pos[:] = (0, -10, 0)
 
@@ -81,10 +83,15 @@ class Ball:
         return float(np.linalg.norm(self.vel))
 
     @property
+    def expired(self):
+        return self.age >= self.LIFETIME
+
+    @property
     def resting(self):
         return not self.held and self.pos[1] <= self.RADIUS + 1e-3 and self.speed < 0.6
 
     def throw(self, start, velocity):
+        self.age = 0.0
         self.inst.pos[:] = start
         self.vel = np.array(velocity, float)
         self.held = False
@@ -100,7 +107,8 @@ class Ball:
         self.inst.pos[:] = (p[0], self.RADIUS, p[2])
 
     def update(self, dt, colliders):
-        if self.held:
+        self.age += dt
+        if self.expired or self.held:
             return
         # semi-implicit Euler: update velocity first, then position
         self.vel[1] -= self.GRAVITY * dt
