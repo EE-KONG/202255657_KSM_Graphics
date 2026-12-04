@@ -476,7 +476,7 @@ class Game:
             targets += [(enemy.inst, enemy.name, False, f"HP {enemy.hp} / {enemy.max_hp}")
                         for enemy in sorted(self.enemies, key=lambda e: np.linalg.norm(e.pos - self.player.pos))
                         if enemy.hp > 0 and np.linalg.norm(enemy.pos - self.player.pos) <= (24 if enemy.boss else 12)]
-            targets += [(inst, "100 G", False, "가까이 가면 획득") for inst in self.loot.drops
+            targets += [(inst, f"{inst.gold_amount} G", False, "가까이 가면 획득") for inst in self.loot.drops
                         if np.linalg.norm(inst.pos - self.player.pos) <= 10]
             for npc, name, nearest, hint in targets:
                 _, hi = npc.aabb()

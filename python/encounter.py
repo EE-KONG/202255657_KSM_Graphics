@@ -224,7 +224,7 @@ class Mob(Enemy):
 
 
 class Encounter:
-    MOB_COUNT = 10
+    MOB_COUNT = 3  # reduced for testing
 
     def __init__(self, navigation, enemies, spawn, rng=None):
         self.navigation, self.enemies, self.spawn = navigation, enemies, spawn

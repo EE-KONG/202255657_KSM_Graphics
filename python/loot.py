@@ -4,7 +4,8 @@ import numpy as np
 
 
 class GoldLoot:
-    AMOUNT = 100
+    MOB_AMOUNT = 300
+    BOSS_AMOUNT = 1000
     PICKUP_RADIUS = 1.5
 
     def __init__(self, make_instance):
@@ -24,7 +25,9 @@ class GoldLoot:
         self.claimed.add(enemy)
         pos = enemy.pos.copy()
         pos[1] = 0.25
-        self.drops.append(self.make_instance(pos))
+        inst = self.make_instance(pos)
+        inst.gold_amount = self.BOSS_AMOUNT if getattr(enemy, "boss", False) else self.MOB_AMOUNT
+        self.drops.append(inst)
 
     def update(self, dt, player):
         if player.hp <= 0:
@@ -36,6 +39,6 @@ class GoldLoot:
                 picked.append(inst)
         if picked:
             self.drops[:] = [inst for inst in self.drops if not any(inst is item for item in picked)]
-            self.last_pickup = len(picked) * self.AMOUNT
+            self.last_pickup = sum(inst.gold_amount for inst in picked)
             self.notice_timer = 2.0
-        return picked, len(picked) * self.AMOUNT
+        return picked, sum(inst.gold_amount for inst in picked)
