@@ -139,12 +139,17 @@ class Game:
     def game_over(self):
         return self.player.hp <= 0
 
+    def refresh_status(self):
+        self.status_panel.show_status(self.player.hp, self.player.MAX_HP,
+                                      self.player.ammo, self.player.MAX_AMMO,
+                                      self.player.ammo_recharge_remaining)
+
     def take_damage(self, amount):
         self.player.take_damage(amount)
         if self.game_over:
             self.close_conversation()
             self.walk_target = None
-        self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
+        self.refresh_status()
 
     def restart(self):
         if not self.game_over:
@@ -155,7 +160,7 @@ class Game:
         self.walk_target = None
         self.stuck = 0.0
         self.cam.target = self.player.pos + (0, 1.4, 0)
-        self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
+        self.refresh_status()
 
     def on_dog_greet(self, dog):
         if not self.game_over and self.conversation is None:
@@ -214,7 +219,7 @@ class Game:
     def click(self, mx, my):
         """Pick the nearest object under the mouse; if it is the ground, walk there."""
         if self.game_over:
-            self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
+            self.refresh_status()
             if self.status_panel.action_at(mx, my) == "restart":
                 self.restart()
             return
@@ -268,6 +273,8 @@ class Game:
 
     def throw(self, direction=None):
         if not self.game_over and self.conversation is None:
+            if not self.player.consume_ammo():
+                return
             ball = Ball(Instance(self.ball_model))
             ball.on_hit.append(lambda b, kind, v: self.sound.play(
                 "bounce" if kind == "ground" else "wall", b.pos, min(1.0, v / 5.0)))
@@ -301,6 +308,7 @@ class Game:
             self.close_conversation()
             self.walk_target = None
             return
+        self.player.recharge_ammo(dt)
         before = self.player.pos.copy()
         self.player.update(dt, move, sprint)
         if self.walk_target is not None:              # blocked by a wall for a while: give up
@@ -357,7 +365,7 @@ class Game:
             if labels:
                 self.dialogue_panel.show_nearby(labels)
                 self.dialogue_panel.draw()
-        self.status_panel.show_status(self.player.hp, self.player.MAX_HP)
+        self.refresh_status()
         self.status_panel.draw()
 
 

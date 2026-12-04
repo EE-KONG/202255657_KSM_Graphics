@@ -45,6 +45,8 @@ def smoothstep(x):
 
 class Player:
     MAX_HP = 100
+    MAX_AMMO = 7
+    AMMO_RECHARGE_TIME = 10.0
     WALK, SPRINT = 2.2, 5.0          # m/s
     TURN = 90.0                      # rad/s
     RADIUS = 0.35                    # m, for collision
@@ -53,6 +55,8 @@ class Player:
     def __init__(self, inst, colliders=()):
         self.inst = inst
         self.hp = self.MAX_HP
+        self.ammo = self.MAX_AMMO
+        self.ammo_recharge_elapsed = 0.0
         self.anim = inst.animator
         self.anim.play("idle")
         self.colliders = colliders
@@ -75,11 +79,41 @@ class Player:
 
     def revive(self, position, heading):
         self.hp = self.MAX_HP
+        self.ammo = self.MAX_AMMO
+        self.ammo_recharge_elapsed = 0.0
         self.inst.pos[:] = position
         self.inst.heading = heading
         self.look_at = None
         self.emote = self._stride = 0.0
         self.anim.play("idle", restart=True)
+
+    @property
+    def ammo_recharge_remaining(self):
+        if self.ammo >= self.MAX_AMMO:
+            return 0.0
+        return max(0.0, self.AMMO_RECHARGE_TIME - self.ammo_recharge_elapsed)
+
+    def consume_ammo(self):
+        if self.hp <= 0 or self.ammo <= 0:
+            return False
+        self.ammo -= 1
+        return True
+
+    def recharge_ammo(self, dt):
+        if self.hp <= 0:
+            return
+        if self.ammo >= self.MAX_AMMO:
+            self.ammo_recharge_elapsed = 0.0
+            return
+        self.ammo_recharge_elapsed += max(0.0, dt)
+        # Preserve partial progress when throwing again; recharge one ball per interval.
+        while self.ammo_recharge_elapsed + 1e-9 >= self.AMMO_RECHARGE_TIME:
+            self.ammo += 1
+            self.ammo_recharge_elapsed = max(0.0, self.ammo_recharge_elapsed - self.AMMO_RECHARGE_TIME)
+            if self.ammo >= self.MAX_AMMO:
+                self.ammo = self.MAX_AMMO
+                self.ammo_recharge_elapsed = 0.0
+                break
 
     def _one_shot(self, clip, repeat=1):
         if self.anim.has(clip):

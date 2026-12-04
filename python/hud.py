@@ -1,5 +1,7 @@
 """Health bar and modal game-over overlay."""
 
+import math
+
 import pygame
 
 from dialogue import DialoguePanel
@@ -10,19 +12,25 @@ class StatusPanel(DialoguePanel):
         super().__init__(width, height)
         self._status_key = None
 
-    def show_status(self, hp, max_hp):
-        key = (hp, max_hp)
+    def show_status(self, hp, max_hp, ammo, max_ammo, recharge_remaining):
+        seconds = max(0, math.ceil(recharge_remaining - 1e-9))
+        key = (hp, max_hp, ammo, max_ammo, seconds)
         if key == self._status_key:
             return
         self.buttons = []
         surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        pygame.draw.rect(surface, (22, 31, 43), (24, 24, 300, 88), border_radius=8)
+        pygame.draw.rect(surface, (22, 31, 43), (24, 24, 300, 150), border_radius=8)
         text = self.name_font.render(f"HP  {hp:g} / {max_hp:g}", True, (245, 248, 250))
         surface.blit(text, (40, 34))
         pygame.draw.rect(surface, (65, 43, 51), (40, 76, 268, 18), border_radius=4)
         fill = int(268 * max(0, min(1, hp / max_hp)))
         if fill:
             pygame.draw.rect(surface, (220, 73, 89), (40, 76, fill, 18), border_radius=4)
+        ammo_text = self.name_font.render(f"공  {ammo} / {max_ammo}", True,
+                                          (255, 210, 122) if ammo == 0 else (143, 219, 213))
+        surface.blit(ammo_text, (40, 103))
+        hint = "충전 완료" if ammo >= max_ammo else f"다음 충전까지 {seconds}초"
+        surface.blit(self.hint_font.render(hint, True, (200, 208, 217)), (40, 139))
         if hp <= 0:
             box = pygame.Rect(0, 0, 520, 270)
             box.center = (self.width // 2, self.height // 2)
